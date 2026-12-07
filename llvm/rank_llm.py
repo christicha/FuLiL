@@ -14,7 +14,7 @@ from openai import OpenAI
 
 
 def read_file_content(file_path):
-    """读取文件内容，如果文件不存在则返回错误信息"""
+    """Read file contents, returning an error message if reading fails."""
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
             return f.read()
@@ -23,12 +23,12 @@ def read_file_content(file_path):
 
 
 def is_valid_number(s: str) -> bool:
-    """检查字符串是否可以被安全地转换为浮点数。"""
+    """Check whether a string can be converted to a float."""
     try:
-        # 排除空字符串或纯空格
+        # Reject empty or whitespace-only strings.
         if not s.strip():
             return False
-        # 尝试转换，如果成功则为有效数字
+        # A successful float conversion indicates a valid number.
         float(s)
         return True
     except ValueError:
@@ -46,15 +46,15 @@ def is_valid_filename_part(s: str) -> bool:
 
 def extract_table_from_markdown(response_text: str) -> str | None:
     """
-    从markdown响应中提取包含rank/filename/score的表格
-    处理多表格场景，仅返回第一个符合条件的表格
+    Extract a table containing rank/filename/score from a Markdown response.
+    Return the first matching table when multiple tables are present.
     """
-    # 分割行并处理空行，保留行号便于定位
+    # Split and strip lines before detecting table blocks.
     lines = [line.strip() for line in response_text.split('\n')]
-    table_blocks = []  # 存储所有表格块（连续的|开头行）
+    table_blocks = []  # Contiguous blocks of lines beginning with '|'.
     current_block = []
 
-    # 第一步：提取所有连续的表格块（以|开头的行）
+    # Step 1: Extract contiguous table blocks beginning with '|'.
     for line in lines:
         if line.startswith('|'):
             current_block.append(line)
@@ -62,32 +62,32 @@ def extract_table_from_markdown(response_text: str) -> str | None:
             if current_block:
                 table_blocks.append(current_block)
                 current_block = []
-    # 处理最后一个表格块
+    # Handle the final table block.
     if current_block:
         table_blocks.append(current_block)
 
-    # 第二步：遍历每个表格块，寻找包含目标关键字的表格
+    # Step 2: Find a table block containing the required keywords.
     for block in table_blocks:
-        # 检查该表格块中是否有行满足：至少3列，且列对应包含rank/filename/score（忽略大小写）
+        # Require at least three columns matching rank/filename/score, ignoring case.
         for line in block:
-            # 分割单元格：移除两侧|，按|分割并清理空格
+            # Strip outer pipes, split cells, and trim whitespace.
             cells = [cell.strip().lower() for cell in line.strip('|').split('|')]
-            # 确保至少3列，且对应列包含目标关键字
+            # Require three columns containing the expected keywords.
             if len(cells) >= 3 and \
                     'rank' in cells[0] and \
                     'filename' in cells[1] and \
                     'score' in cells[2]:
-                # 找到目标表格，返回整个表格块的文本
+                # Return the complete matching table block.
                 return '\n'.join(block)
 
-    # 未找到符合条件的表格
+    # No matching table found.
     return None
 
 
 def save_table_to_csv(table_text: str, output_path: str) -> bool:
     """
-    将markdown表格转换为CSV格式并保存，并严格验证内容。
-    第一列和第三列必须为数字，第二列必须为文件名（英文/点号/斜杠等）。
+    Validate a Markdown table and save it as CSV.
+    Columns one and three must be numeric; column two must resemble a filename.
     """
     if not table_text:
         print("没有找到表格内容")
@@ -101,66 +101,66 @@ def save_table_to_csv(table_text: str, output_path: str) -> bool:
         for line in lines:
             line = line.strip()
 
-            # 1. 忽略空行
+            # 1. Skip empty lines.
             if not line:
                 continue
-            # 2. 忽略 Markdown 分割线 (|---|---|---)
+            # 2. Skip Markdown separators (|---|---|---).
             if re.match(r'^\|[\s]*[-:=]+[\s]*\|', line):
                 continue
 
-            # 3. 忽略包含省略号 '...' 的行
+            # 3. Skip lines containing ellipses ('...').
             if '...' in line:
                 continue
 
-            # 4. 提取和清理单元格
-            # 移除两侧的 '|'，并按 '|' 分割单元格
+            # 4. Extract and clean cells.
+            # Strip outer pipes and split cells on '|'.
             cells = [cell.strip() for cell in line.strip('|').split('|')]
 
-            # 确保至少有 3 列数据
+            # Require at least three data columns.
             if len(cells) < 3:
                 continue
 
-            # 只取前三列
+            # Keep only the first three columns.
             selected_cells = cells[:3]
             clean_cells = [c.replace('\n', ' ').strip() for c in selected_cells]
 
-            # 5. 表头识别和处理（因提取函数已过滤，此处匹配更高效）
+            # 5. Identify and process the header.
             if not header_identified:
-                # 检查是否包含表头关键词（忽略大小写）
+                # Match header keywords without regard to case.
                 if all(keyword in clean_cells[i].lower() for i, keyword in enumerate(['rank', 'filename', 'score'])):
                     csv_lines.append(','.join(clean_cells))
                     header_identified = True
                     continue
 
-            # 6. 数据行内容验证（只有在表头被识别后才开始验证）
+            # 6. Validate data rows after identifying the header.
             if header_identified:
                 rank_str = clean_cells[0]
                 filename_str = clean_cells[1]
                 score_str = clean_cells[2]
 
-                # a. 验证 Rank (第一列)
+                # a. Validate Rank (first column).
                 is_rank_valid = is_valid_number(rank_str)
 
-                # b. 验证 Score (第三列)
+                # b. Validate Score (third column).
                 is_score_valid = is_valid_number(score_str)
 
-                # c. 验证 Filename (第二列)
+                # c. Validate Filename (second column).
                 is_filename_valid = is_valid_filename_part(filename_str)
 
-                # 只有当 Rank 和 Score 都是有效数字，且 Filename 看起来像有效路径时，才保留该行
+                # Keep rows only when rank/score are numeric and the filename resembles a path.
                 if is_rank_valid and is_score_valid and is_filename_valid:
                     csv_lines.append(','.join(clean_cells))
                 else:
-                    # 打印被丢弃的行，便于调试（可注释）
-                    # print(f"警告：丢弃无效数据行 - Rank({is_rank_valid}), File({is_filename_valid}), Score({is_score_valid}): {line}")
+                    # Optionally print discarded rows for debugging.
+                    # print(f"Warning: Discarding invalid row - Rank({is_rank_valid}), File({is_filename_valid}), Score({is_score_valid}): {line}")
                     pass
 
-        # 检查是否有实际数据被提取（至少表头+1行数据）
+        # Require a header and at least one data row.
         if len(csv_lines) < 2:
             print(f"提取到的有效数据行数不足: {len(csv_lines)} 行 (少于1行数据)")
             return False
 
-        # 保存CSV文件
+        # Save the CSV file.
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(csv_lines))
 
@@ -172,7 +172,7 @@ def save_table_to_csv(table_text: str, output_path: str) -> bool:
 
 
 def get_llvm_ir(compiler, src, opt, output_ir):
-    """生成LLVM中间代码（IR）"""
+    """Generate LLVM intermediate representation (IR)."""
     cmd = [compiler, src, opt, '-S', '-emit-llvm', '-o', output_ir]
     try:
         subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8')
@@ -182,10 +182,10 @@ def get_llvm_ir(compiler, src, opt, output_ir):
 
 
 def run_executable(exe_path):
-    """运行可执行文件（使用绝对路径，修复找不到文件问题）"""
-    exe_abs_path = os.path.abspath(exe_path)  # 转为绝对路径
+    """Run an executable using its absolute path."""
+    exe_abs_path = os.path.abspath(exe_path)  # Convert to an absolute path.
     try:
-        # 先验证文件是否真的存在
+        # Verify that the executable exists.
         if not os.path.exists(exe_abs_path):
             return {"success": False, "exit_code": -4, "output": "", "error": f"文件不存在（绝对路径）: {exe_abs_path}"}
 
@@ -195,7 +195,7 @@ def run_executable(exe_path):
             stderr=subprocess.STDOUT,
             text=True,
             encoding='utf-8',
-            timeout=5  # 超时控制
+            timeout=5  # Execution timeout
         )
         return {
             "success": True,
@@ -211,7 +211,7 @@ def run_executable(exe_path):
 
 
 def fix_executable_permission(exe_path):
-    """修复可执行文件权限"""
+    """Set executable permissions."""
     exe_abs_path = os.path.abspath(exe_path)
     if os.path.exists(exe_abs_path):
         os.chmod(exe_abs_path, stat.S_IRWXU)
@@ -220,35 +220,35 @@ def fix_executable_permission(exe_path):
 
 
 def get_detailed_compile_logs(compiler, src, opt, output_prefix):
-    """拆解编译阶段"""
+    """Analyze individual compilation stages."""
     logs = {
         "preprocess": "", "ast": "", "ir_raw": "", "ir_opt": "",
         "asm": "", "opt_passes": "", "backend": ""
     }
 
-    # 1. 预处理（修复行数为0的问题：显式指定输入类型，确保正确预处理）
+    # 1. Preprocess with an explicit input type to avoid empty output.
     try:
-        pre_cmd = [compiler, src, opt, "-E", "-x", "c", "-o", f"{output_prefix}.i"]  # -x c：强制按C语言预处理
+        pre_cmd = [compiler, src, opt, "-E", "-x", "c", "-o", f"{output_prefix}.i"]  # Force C preprocessing with -x c.
         pre_result = subprocess.run(pre_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8')
-        # 写入预处理文件（避免stdout截断）
+        # Write the preprocessed file without truncating stdout.
         with open(f"{output_prefix}.i", 'w', encoding='utf-8') as f:
             f.write(pre_result.stdout)
         line_count = len(pre_result.stdout.splitlines()) if pre_result.stdout else 0
         logs[
             "preprocess"] = f"预处理命令：{' '.join(pre_cmd)}\n输出文件：{output_prefix}.i\n预处理后代码行数：{line_count}\n"
-        # 补充预处理是否成功的判断
+        # Check whether preprocessing produced output.
         if line_count == 0:
             logs["preprocess"] += "警告：预处理行数为0，可能是测试文件为空或命令异常\n"
     except Exception as e:
         logs["preprocess"] = f"预处理失败：{str(e)}\n"
 
-    # 2. AST分析（适配clang 3.3：用-ast-dump而非json，提取关键信息）
+    # 2. AST analysis: use the text AST dump supported by Clang 3.3.
     try:
-        ast_cmd = [compiler, src, opt, "-Xclang", "-ast-dump", "-fsyntax-only"]  # 旧版无json选项
+        ast_cmd = [compiler, src, opt, "-Xclang", "-ast-dump", "-fsyntax-only"]  # Older versions lack JSON output.
         ast_result = subprocess.run(ast_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8')
-        # 从AST输出中提取函数、变量、表达式数量（旧版文本格式解析）
+        # Count functions, variables, and expressions in the text AST output.
         funcs = len(re.findall(r'FunctionDecl', ast_result.stdout))
         vars = len(re.findall(r'VarDecl', ast_result.stdout))
         exprs = len(re.findall(r'Expr', ast_result.stdout))
@@ -257,7 +257,7 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
     except Exception as e:
         logs["ast"] = f"AST生成异常：{str(e)}\n"
 
-    # 3. 未优化IR（保持不变）
+    # 3. Unoptimized IR
     try:
         ir_raw_cmd = [compiler, src, opt, "-S", "-emit-llvm", "-O0", "-o", f"{output_prefix}_raw.ll"]
         subprocess.run(ir_raw_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -266,12 +266,12 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
     except Exception as e:
         logs["ir_raw"] = f"未优化IR生成失败：{str(e)}\n"
 
-    # 4. 优化后IR + 优化pass详情（完整输出，不截断）
+    # 4. Optimized IR and complete optimization pass details
     try:
         ir_opt_cmd = [compiler, src, opt, "-S", "-emit-llvm", "-o", f"{output_prefix}_opt.ll", "-debug-pass=Structure"]
         opt_result = subprocess.run(ir_opt_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8')
-        # 提取所有优化pass（过滤冗余，保留Running pass行）
+        # Extract all 'Running pass' lines, filtering unrelated output.
         pass_lines = [line.strip() for line in opt_result.stdout.splitlines() if "Running pass" in line]
         logs[
             "opt_passes"] = f"优化IR命令：{' '.join(ir_opt_cmd)}\n输出文件：{output_prefix}_opt.ll\n优化pass执行顺序（共{len(pass_lines)}个）：\n" + "\n".join(
@@ -281,7 +281,7 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
         logs["ir_opt"] = f"优化IR生成失败：{str(e)}\n"
         logs["opt_passes"] = f"优化pass日志获取失败：{str(e)}\n"
 
-    # 5. 汇编代码（保持不变，补充指令差异提示）
+    # 5. Assembly code and instruction differences
     try:
         asm_cmd = [compiler, src, opt, "-S", "-fverbose-asm", "-o", f"{output_prefix}.s"]
         subprocess.run(asm_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -292,7 +292,7 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
     except Exception as e:
         logs["asm"] = f"汇编生成失败：{str(e)}\n"
 
-    # 6. 后端生成日志（保持不变）
+    # 6. Backend generation logs
     try:
         backend_cmd = [compiler, src, opt, "-c", "-o", f"{output_prefix}.o", "-v"]
         backend_result = subprocess.run(backend_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -338,17 +338,17 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
         lines = f.readlines()
         for line in lines:
             items = line.split(',')
-            if len(items) < 2:  # 跳过格式异常的行
+            if len(items) < 2:  # Skip malformed lines.
                 continue
             filename = re.sub(r'/CMakeFiles/[^/]+.dir', '', items[0]).split('.gcda')[0]
-            # 累加最后一列的数值（调用次数）
+            # Accumulate call counts from the final column.
             try:
                 count = int(items[-1].strip())
                 filemap[filename] = filemap.get(filename, 0) + count
             except ValueError:
-                continue  # 跳过无法转换为整数的行
+                continue  # Skip values that cannot be converted to integers.
 
-    # 收集结果并写入 abstract.txt
+    # Collect results and write abstract.txt.
     result_lines = []
     for filename, call_count in filemap.items():
         temp = os.path.basename(filename)
@@ -365,7 +365,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
             except Exception as e:
                 print(f"{filename}，{call_count}：读取错误 - {str(e)}")
         else:
-            # print(f"{filename}，{call_count}：对应JSON文件不存在")
+            # print(f"{filename}, {call_count}: Corresponding JSON file does not exist")
             continue
 
     with open(logBaseDir + bugid + '/abstract.txt', 'w', encoding='utf-8') as out_file:
@@ -380,7 +380,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
             {"name": wrongOption, "opt": wrongOption, "prefix": f"{wrongOption}_deep"}
         ]
 
-        # 日志头部
+        # Log header
         with open(log_file, 'w', encoding='utf-8') as f:
             f.write(f"深度编译分析日志 | BugID: {bugid}\n")
             f.write(f"测试文件: {fail}\n")
@@ -397,7 +397,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
 
             start_time = time.time()
             try:
-                # 执行编译
+                # Compile.
                 compile_result = subprocess.run(
                     full_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, encoding='utf-8'
@@ -415,7 +415,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
                                "Time Report" in line or "Pass" in line or "Total" in line]
                 time_report_str = "\n".join(time_report) if time_report else "无详细优化耗时日志"
 
-                # 写入当前配置日志
+                # Write logs for this configuration.
                 with open(log_file, 'a', encoding='utf-8') as f:
                     f.write(f"【{cfg['name']} 深度分析】\n")
                     f.write("=" * 100 + "\n")
@@ -438,7 +438,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
                     f.write(f"   {stage_logs['ir_raw']}\n")
                     f.write(f"   {stage_logs['ir_opt']}\n")
                     f.write(
-                        f"   优化pass详情：\n   {stage_logs['opt_passes'].replace('Running pass', '  - Running pass')}\n\n")  # 缩进优化
+                        f"   优化pass详情：\n   {stage_logs['opt_passes'].replace('Running pass', '  - Running pass')}\n\n")  # Indent pass details for readability.
                     f.write(f"5. 汇编生成阶段\n")
                     f.write(f"   {stage_logs['asm']}\n")
                     f.write(f"6. 后端编译阶段\n")
@@ -453,12 +453,12 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
                     f.write(f"   异常信息：{str(e)}\n")
                     f.write("=" * 100 + "\n\n")
 
-        # 跨配置差异对比（增强可读性）
+        # Compare differences across configurations.
         with open(log_file, 'a', encoding='utf-8') as f:
             f.write("【跨配置核心差异对比】\n")
             f.write("=" * 100 + "\n")
 
-            # 1. 优化pass差异（提取O2/O3独有的pass）
+            # 1. Optimization pass differences: identify passes unique to each level.
             try:
                 o2_pass_lines = []
                 o3_pass_lines = []
@@ -477,7 +477,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
                                                encoding='utf-8')
                 o3_pass_lines = [line.strip() for line in o3_opt_result.stdout.splitlines() if "Running pass" in line]
 
-                # 提取独有pass
+                # Extract passes unique to each configuration.
                 o2_only_passes = [p for p in o2_pass_lines if p not in o3_pass_lines]
                 o3_only_passes = [p for p in o3_pass_lines if p not in o2_pass_lines]
 
@@ -490,7 +490,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
             except Exception as e:
                 f.write(f"1. 优化pass差异对比失败：{str(e)}\n")
 
-            # 2. 汇编指令差异（明确标注不同点）
+            # 2. Assembly instruction differences
             try:
                 o2_asm = []
                 o3_asm = []
@@ -508,7 +508,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
 
                 o2_inst_cnt = Counter(o2_asm)
                 o3_inst_cnt = Counter(o3_asm)
-                # 找出指令计数差异
+                # Identify instruction-count differences.
                 diff_inst = []
                 all_inst = set(o2_inst_cnt.keys()).union(set(o3_inst_cnt.keys()))
                 for inst in all_inst:
@@ -532,7 +532,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
         base_url=url,
         timeout=3600
     )
-    # 读取三个文件的内容
+    # Read the input files.
     abstract_file = logBaseDir + bugid + '/abstract.txt'
     deep_compile_file = logBaseDir + bugid + '/deep_compile_analysis.log'
     fail_c_file = logBaseDir + bugid + '/fail.c'
@@ -560,36 +560,36 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
         if os.path.exists(fail_code_dir + f"fail_{i:04d}.c"):
             fail_code_list.append(read_file_content(fail_code_dir + f"fail_{i:04d}.c"))
 
-    # 构建提示词
-    system_prompt = """你是一个编译器优化问题分析专家，需要基于多源信息对可疑文件进行重排序分析。"""
+    # Build the prompts.
+    system_prompt = """You are an expert in compiler optimization issues. Analyze and rerank suspicious files using multiple sources of information. Respond in English."""
 
     user_prompt = f"""
-    你需要基于多源信息重排序可疑文件，你要根据代码仓库结构，文件执行次数，相关文件功能摘要文档，测试用例代码和编译输出信息，结合测试用例差异、失败特征、文件执行次数与文件功能描述分析相关性，重点关注不同优化水平的特点，为每个文件分配0-10分并按分数降序排列。
-    以下是几个关键文件的内容：
-    {'=== abstract.txt (文件执行次数和功能摘要) ===' + abstract_content if len(abstract_content) != 0 else ''}
-    {'=== deep_compile_analysis.log (编译分析日志) ===' + deep_compile_content if len(deep_compile_content) != 0 else ''}
-    {'=== fail.c (测试用例代码) ===' + fail_c_content if len(fail_c_content) != 0 else ''}
-    {'=== structure.txt (代码仓库结构) ===' + structure_content if len(structure_content) != 0 else ''}
-    {'=== 根据fail.c变异的成功测试用例 === ' +chr(10).join(pass_code_list) if len(pass_code_list)!= 0 else ''}
-    {'=== 根据fail.c变异的失败测试用例 === ' +chr(10).join(fail_code_list) if len(fail_code_list)!= 0 else ''}
-    请基于以上信息进行深度分析，并提供最终的文件排序结果。
-    请按以下格式输出：
-    1. 首先进行详细的思维分析过程，分析每个文件与bug的相关性
-    2. 然后用markdown表格格式给出最终排序结果，表格包含三列：Rank, Filename, Score，排名尽可能完整，包括所有文件
+    Rerank suspicious files using multiple sources of information: repository structure, file execution counts, functional summaries, test-case code, and compilation output. Assess each file's relevance using test-case differences, failure characteristics, execution counts, and functionality. Focus on the characteristics of different optimization levels. Assign each file a score from 0 to 10 and sort by descending score.
+    Contents of the key files follow:
+    {'=== abstract.txt (file execution counts and functional summaries) ===' + abstract_content if len(abstract_content) != 0 else ''}
+    {'=== deep_compile_analysis.log (compilation analysis logs) ===' + deep_compile_content if len(deep_compile_content) != 0 else ''}
+    {'=== fail.c (test-case code) ===' + fail_c_content if len(fail_c_content) != 0 else ''}
+    {'=== structure.txt (repository structure) ===' + structure_content if len(structure_content) != 0 else ''}
+    {'=== Passing test cases mutated from fail.c === ' +chr(10).join(pass_code_list) if len(pass_code_list)!= 0 else ''}
+    {'=== Failing test cases mutated from fail.c === ' +chr(10).join(fail_code_list) if len(fail_code_list)!= 0 else ''}
+    Analyze the information above in depth and provide the final file ranking.
+    Use the following output format in English:
+    1. First, provide a detailed analysis of each file's relevance to the bug.
+    2. Then present the final ranking as a Markdown table with three columns: Rank, Filename, Score. Make the ranking as complete as possible, including all files.
     """
 
     # user_prompt = f"""
-    # 你需要基于多源信息重排序可疑文件，你要根据文件执行次数，相关文件功能摘要文档，测试用例代码和编译输出信息，结合测试用例差异、失败特征、文件执行次数与文件功能描述分析相关性，重点关注不同优化水平的特点，为每个文件分配0-10分并按分数降序排列。
-    # 请按以下格式输出：
-    # 1. 首先进行详细的思维分析过程，分析每个文件与bug的相关性
-    # 2. 然后用markdown表格格式给出最终排序结果，表格包含三列：Rank, Filename, Score，排名尽可能完整，包括所有文件
-    # 以下是几个关键文件的内容：
-    # {'=== abstract.txt (文件执行次数和功能摘要) ===' + abstract_content if len(abstract_content) != 0 else ''}
-    # {'=== deep_compile_analysis.log (编译分析日志) ===' + deep_compile_content if len(deep_compile_content) != 0 else ''}
-    # {'=== fail.c (测试用例代码) ===' + fail_c_content if len(fail_c_content) != 0 else ''}
-    # {'=== 根据fail.c变异的成功测试用例 === ' + chr(10).join(pass_code_list) if len(pass_code_list) != 0 else ''}
-    # {'=== 根据fail.c变异的失败测试用例 === ' + chr(10).join(fail_code_list) if len(fail_code_list) != 0 else ''}
-    # 请基于以上信息进行深度分析，并提供最终的文件排序结果。
+    # Rerank suspicious files using execution counts, functional summaries, test-case code, and compilation output. Assess relevance using test differences, failure characteristics, execution counts, and functionality, focusing on optimization levels. Score each file from 0 to 10 and sort by descending score.
+    # Use the following output format in English:
+    # 1. Provide a detailed analysis of each file's relevance to the bug.
+    # 2. Present a complete Markdown table with columns Rank, Filename, Score, including all files.
+    # Contents of the key files follow:
+    # {'=== abstract.txt (file execution counts and functional summaries) ===' + abstract_content if len(abstract_content) != 0 else ''}
+    # {'=== deep_compile_analysis.log (compilation analysis logs) ===' + deep_compile_content if len(deep_compile_content) != 0 else ''}
+    # {'=== fail.c (test-case code) ===' + fail_c_content if len(fail_c_content) != 0 else ''}
+    # {'=== Passing test cases mutated from fail.c === ' + chr(10).join(pass_code_list) if len(pass_code_list) != 0 else ''}
+    # {'=== Failing test cases mutated from fail.c === ' + chr(10).join(fail_code_list) if len(fail_code_list) != 0 else ''}
+    # Analyze the information above in depth and provide the final file ranking.
     # """
 
     print(user_prompt)
@@ -605,22 +605,22 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
             max_tokens=25000
         )
 
-        # 获取响应内容
+        # Extract response content.
         response_text = response.choices[0].message.content
         print("收到API响应")
 
-        # 保存完整响应
+        # Save the complete response.
         full_response_path = logBaseDir + bugid + f'/llm_full_response.md_{k}'
         with open(full_response_path, 'w', encoding='utf-8') as f:
             f.write(response_text)
         print(f"完整响应已保存: {full_response_path}")
 
-        # 提取表格内容
+        # Extract the table.
         table_content = extract_table_from_markdown(response_text)
 
         if table_content:
             print("找到表格内容，正在转换为CSV格式...")
-            # 保存表格为CSV
+            # Save the table as CSV.
             result_csv_path = logBaseDir + bugid + f'/result_llm_{k}.csv'
             if save_table_to_csv(table_content, result_csv_path):
                 print(f"✅ 成功生成结果文件: {result_csv_path}")
@@ -628,7 +628,7 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
                 print("❌ 表格转换失败")
         else:
             print("❌ 在响应中未找到表格内容")
-            # 保存原始响应以供调试
+            # Save the raw response for debugging.
             debug_path = logBaseDir + bugid + '/llm_response_debug.txt'
             with open(debug_path, 'w', encoding='utf-8') as f:
                 f.write(response_text)

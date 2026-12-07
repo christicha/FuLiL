@@ -21,7 +21,7 @@ def exccmd(cmd):
 
 revisions = ['r199531']
 srcdir = '/home/chris/RecBi-workplace/gccbugs/compilers'
-gcc_dir = '/home/chris/RecBi-workplace/gccbugs/compilers/r198967/r198967'  # svn下载太慢了，用这个母本去复制
+gcc_dir = '/home/chris/RecBi-workplace/gccbugs/compilers/r198967/r198967'  # Copy this base checkout to avoid slow SVN downloads.
 
 for rev in revisions:
 

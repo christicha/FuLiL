@@ -23,7 +23,7 @@ def findCppByGcda(compilerPath, gcdaPath) :
 import chardet
 
 def detect_encoding(file_path):
-    """自动检测文件编码"""
+    """Automatically detect file encoding."""
     with open(file_path, 'rb') as f:
         raw_data = f.read()
         result = chardet.detect(raw_data)
@@ -76,7 +76,7 @@ def findFunByLine(cppFilePath, targetLine):
 
                 if signature:
                     signature = signature.replace('\n', ' ').replace('\r', ' ')
-                    signature = re.sub(r'\s+', ' ', signature)  # 合并多个空格
+                    signature = re.sub(r'\s+', ' ', signature)  # Collapse repeated whitespace.
                     signature = signature.strip()
                     if signature.endswith('/'):
                         signature = signature[:-1].strip()
@@ -90,7 +90,7 @@ def findFunByLine(cppFilePath, targetLine):
                 if class_name:
                     full_func_name = f"{class_name}::{full_func_name}"
 
-                full_func_name = re.sub(r'\s+', ' ', full_func_name)  # 合并多个空格
+                full_func_name = re.sub(r'\s+', ' ', full_func_name)  # Collapse repeated whitespace.
                 full_func_name = full_func_name.strip()
                 full_func_name = f"{basePath};{full_func_name}" if cppFilePath else full_func_name
 
@@ -104,7 +104,7 @@ def findFunByLine(cppFilePath, targetLine):
         print("No any function tags")
         return {}
 
-    # 自动检测源文件编码
+    # Automatically detect source-file encoding.
     src_encoding = detect_encoding(cppFilePath)
     try:
         with open(cppFilePath, 'r', encoding=src_encoding) as f:
@@ -133,7 +133,7 @@ def findFunByLine(cppFilePath, targetLine):
     return line_to_fun
 
 def antiModification(modifyName):
-    """调用c++filt工具将修饰的函数名转换为未修饰形式"""
+    """Demangle function names using c++filt."""
     try:
         result = subprocess.run(
             ['c++filt', modifyName],

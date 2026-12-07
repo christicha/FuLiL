@@ -61,7 +61,7 @@ def process_bugid_wrapper(args):
 
 
 with ProcessPoolExecutor(max_workers=1) as executor:
-    # 提交所有任务
+    # Submit all tasks.
     future_to_bugid = {
         executor.submit(process_bugid_wrapper, (
             i, bugIds, revisions, compileOptionRights, compileOptionWrongs, checks, configPath, passBasePath
@@ -69,7 +69,7 @@ with ProcessPoolExecutor(max_workers=1) as executor:
         for i in range(len(bugIds))
     }
 
-    # 收集结果
+    # Collect results.
     completed_count = 0
     total_count = len(bugIds)
 
@@ -79,7 +79,7 @@ with ProcessPoolExecutor(max_workers=1) as executor:
         try:
             result = future.result()
             completed_count += 1
-            print(f"进度: {completed_count}/{total_count} - BugID {bugid} 处理完成")
+            print(f"Progress: {completed_count}/{total_count} - BugID {bugid} completed")
         except Exception as e:
             completed_count += 1
-            print(f"进度: {completed_count}/{total_count} - BugID {bugid} 处理失败: {e}")
+            print(f"Progress: {completed_count}/{total_count} - BugID {bugid} failed: {e}")

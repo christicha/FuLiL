@@ -7,35 +7,35 @@ import subprocess
 from collections import Counter
 from configparser import ConfigParser
 
-# 读取配置文件
+# Read the configuration file.
 config = ConfigParser()
 config.read('../config/config.ini', encoding='utf-8')
 abstractDir = config.get('llvm-locations', 'abstractDir')
 infoBasePath = config.get('llvm-locations', 'infodir')
 compilerBasePath = config.get('llvm-locations', 'compilersdir')
 
-# 基础参数
+# Base parameters
 bugid = '16069'
 revision = 'r182209'
 
-# ---------------------- 第一步：处理 method_info.txt 生成 abstract.txt ----------------------
+# ---------------------- Step 1: Generate abstract.txt from method_info.txt ----------------------
 filemap = dict()
 methodcov = infoBasePath + bugid + '/failcov/method_info.txt'
 with open(methodcov, 'r') as f:
     lines = f.readlines()
     for line in lines:
         items = line.split(',')
-        if len(items) < 2:  # 跳过格式异常的行
+        if len(items) < 2:  # Skip malformed lines.
             continue
         filename = re.sub(r'/CMakeFiles/[^/]+.dir', '', items[0]).split('.gcda')[0]
-        # 累加最后一列的数值（调用次数）
+        # Accumulate call counts from the final column.
         try:
             count = int(items[-1].strip())
             filemap[filename] = filemap.get(filename, 0) + count
         except ValueError:
-            continue  # 跳过无法转换为整数的行
+            continue  # Skip values that cannot be converted to integers.
 
-# 收集结果并写入 abstract.txt
+# Collect results and write abstract.txt.
 result_lines = []
 for filename, call_count in filemap.items():
     temp = os.path.basename(filename)
@@ -57,22 +57,22 @@ for filename, call_count in filemap.items():
 with open('abstract.txt', 'w', encoding='utf-8') as out_file:
     out_file.write('\n'.join(result_lines))
 
-# ---------------------- 编译相关基础配置 ----------------------
+# ---------------------- Base compilation configuration ----------------------
 compiler = os.path.join(compilerBasePath, revision, f'{revision}-build', 'bin', 'clang')
 fail = os.path.join(infoBasePath, bugid, 'fail.c')
 rightOption = '-O1'
 wrongOption = '-Os'
 
-# 前置检查
+# Prerequisite checks
 if not os.path.exists(compiler):
     raise FileNotFoundError(f"编译器不存在: {compiler}")
 if not os.path.exists(fail):
     raise FileNotFoundError(f"测试文件不存在: {fail}")
 
 
-# ---------------------- 通用工具函数 ----------------------
+# ---------------------- Shared utility functions ----------------------
 def get_llvm_ir(compiler, src, opt, output_ir):
-    """生成LLVM中间代码（IR）"""
+    """Generate LLVM intermediate representation (IR)."""
     cmd = [compiler, src, opt, '-S', '-emit-llvm', '-o', output_ir]
     try:
         subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8')
@@ -82,10 +82,10 @@ def get_llvm_ir(compiler, src, opt, output_ir):
 
 
 def run_executable(exe_path):
-    """运行可执行文件（使用绝对路径，修复找不到文件问题）"""
-    exe_abs_path = os.path.abspath(exe_path)  # 转为绝对路径
+    """Run an executable using its absolute path."""
+    exe_abs_path = os.path.abspath(exe_path)  # Convert to an absolute path.
     try:
-        # 先验证文件是否真的存在
+        # Verify that the executable exists.
         if not os.path.exists(exe_abs_path):
             return {"success": False, "exit_code": -4, "output": "", "error": f"文件不存在（绝对路径）: {exe_abs_path}"}
 
@@ -95,7 +95,7 @@ def run_executable(exe_path):
             stderr=subprocess.STDOUT,
             text=True,
             encoding='utf-8',
-            timeout=5  # 超时控制
+            timeout=5  # Execution timeout
         )
         return {
             "success": True,
@@ -111,7 +111,7 @@ def run_executable(exe_path):
 
 
 def fix_executable_permission(exe_path):
-    """修复可执行文件权限"""
+    """Set executable permissions."""
     exe_abs_path = os.path.abspath(exe_path)
     if os.path.exists(exe_abs_path):
         os.chmod(exe_abs_path, stat.S_IRWXU)
@@ -119,20 +119,20 @@ def fix_executable_permission(exe_path):
     return False, exe_abs_path
 
 
-# ---------------------- 函数1：生成简洁缺陷定位日志 ----------------------
+# ---------------------- Function 1: Generate concise bug isolation logs ----------------------
 def compile_and_debug(log_file):
     compile_configs = [
         {"name": "O2", "opt": rightOption, "ir": "o2.ll", "asm": "o2.s", "exe": "output_o2"},
         {"name": "O3", "opt": wrongOption, "ir": "o3.ll", "asm": "o3.s", "exe": "output_o3"}
     ]
 
-    # 日志头部
+    # Log header
     with open(log_file, 'w', encoding='utf-8') as f:
         f.write(f"缺陷定位日志 | BugID: {bugid} \n")
         f.write(f"测试文件: {fail}\n")
         f.write("-" * 80 + "\n\n")
 
-    # 编译并收集关键信息
+    # Compile and collect key information.
     for cfg in compile_configs:
         cmd = [
             compiler, fail,
@@ -155,7 +155,7 @@ def compile_and_debug(log_file):
                                                                                       "output": "",
                                                                                       "error": "编译失败，未生成可执行文件"}
 
-            # 写入日志
+            # Write logs.
             with open(log_file, 'a', encoding='utf-8') as f:
                 f.write(f"【{cfg['name']} 配置】\n")
                 f.write(f"  编译命令: {' '.join(cmd)}\n")
@@ -177,7 +177,7 @@ def compile_and_debug(log_file):
                 f.write(f"  编译异常: {str(e)}\n")
                 f.write("-" * 80 + "\n\n")
 
-    # IR差异对比（适配旧版llvm-diff）
+    # Compare IR differences using the older llvm-diff interface.
     try:
         if os.path.exists(compile_configs[0]["ir"]) and os.path.exists(compile_configs[1]["ir"]):
             ir_diff = subprocess.run(
@@ -195,37 +195,37 @@ def compile_and_debug(log_file):
             f.write("-" * 80 + "\n\n")
 
 
-# ---------------------- 函数2：生成深度编译分析日志（适配clang 3.3） ----------------------
+# ---------------------- Function 2: Generate detailed compilation logs for Clang 3.3 ----------------------
 def get_detailed_compile_logs(compiler, src, opt, output_prefix):
-    """拆解编译阶段，适配clang 3.3（移除不支持的参数）"""
+    """Analyze compilation stages using options supported by Clang 3.3."""
     logs = {
         "preprocess": "", "ast": "", "ir_raw": "", "ir_opt": "",
         "asm": "", "opt_passes": "", "backend": ""
     }
 
-    # 1. 预处理（修复行数为0的问题：显式指定输入类型，确保正确预处理）
+    # 1. Preprocess with an explicit input type to avoid empty output.
     try:
-        pre_cmd = [compiler, src, opt, "-E", "-x", "c", "-o", f"{output_prefix}.i"]  # -x c：强制按C语言预处理
+        pre_cmd = [compiler, src, opt, "-E", "-x", "c", "-o", f"{output_prefix}.i"]  # Force C preprocessing with -x c.
         pre_result = subprocess.run(pre_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8')
-        # 写入预处理文件（避免stdout截断）
+        # Write the preprocessed file without truncating stdout.
         with open(f"{output_prefix}.i", 'w', encoding='utf-8') as f:
             f.write(pre_result.stdout)
         line_count = len(pre_result.stdout.splitlines()) if pre_result.stdout else 0
         logs[
             "preprocess"] = f"预处理命令：{' '.join(pre_cmd)}\n输出文件：{output_prefix}.i\n预处理后代码行数：{line_count}\n"
-        # 补充预处理是否成功的判断
+        # Check whether preprocessing produced output.
         if line_count == 0:
             logs["preprocess"] += "警告：预处理行数为0，可能是测试文件为空或命令异常\n"
     except Exception as e:
         logs["preprocess"] = f"预处理失败：{str(e)}\n"
 
-    # 2. AST分析（适配clang 3.3：用-ast-dump而非json，提取关键信息）
+    # 2. AST analysis: use the text AST dump supported by Clang 3.3.
     try:
-        ast_cmd = [compiler, src, opt, "-Xclang", "-ast-dump", "-fsyntax-only"]  # 旧版无json选项
+        ast_cmd = [compiler, src, opt, "-Xclang", "-ast-dump", "-fsyntax-only"]  # Older versions lack JSON output.
         ast_result = subprocess.run(ast_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8')
-        # 从AST输出中提取函数、变量、表达式数量（旧版文本格式解析）
+        # Count functions, variables, and expressions in the text AST output.
         funcs = len(re.findall(r'FunctionDecl', ast_result.stdout))
         vars = len(re.findall(r'VarDecl', ast_result.stdout))
         exprs = len(re.findall(r'Expr', ast_result.stdout))
@@ -234,7 +234,7 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
     except Exception as e:
         logs["ast"] = f"AST生成异常：{str(e)}\n"
 
-    # 3. 未优化IR（保持不变）
+    # 3. Unoptimized IR
     try:
         ir_raw_cmd = [compiler, src, opt, "-S", "-emit-llvm", "-O0", "-o", f"{output_prefix}_raw.ll"]
         subprocess.run(ir_raw_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -243,12 +243,12 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
     except Exception as e:
         logs["ir_raw"] = f"未优化IR生成失败：{str(e)}\n"
 
-    # 4. 优化后IR + 优化pass详情（完整输出，不截断）
+    # 4. Optimized IR and complete optimization pass details
     try:
         ir_opt_cmd = [compiler, src, opt, "-S", "-emit-llvm", "-o", f"{output_prefix}_opt.ll", "-debug-pass=Structure"]
         opt_result = subprocess.run(ir_opt_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                     encoding='utf-8')
-        # 提取所有优化pass（过滤冗余，保留Running pass行）
+        # Extract all 'Running pass' lines, filtering unrelated output.
         pass_lines = [line.strip() for line in opt_result.stdout.splitlines() if "Running pass" in line]
         logs[
             "opt_passes"] = f"优化IR命令：{' '.join(ir_opt_cmd)}\n输出文件：{output_prefix}_opt.ll\n优化pass执行顺序（共{len(pass_lines)}个）：\n" + "\n".join(
@@ -258,7 +258,7 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
         logs["ir_opt"] = f"优化IR生成失败：{str(e)}\n"
         logs["opt_passes"] = f"优化pass日志获取失败：{str(e)}\n"
 
-    # 5. 汇编代码（保持不变，补充指令差异提示）
+    # 5. Assembly code and instruction differences
     try:
         asm_cmd = [compiler, src, opt, "-S", "-fverbose-asm", "-o", f"{output_prefix}.s"]
         subprocess.run(asm_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -269,7 +269,7 @@ def get_detailed_compile_logs(compiler, src, opt, output_prefix):
     except Exception as e:
         logs["asm"] = f"汇编生成失败：{str(e)}\n"
 
-    # 6. 后端生成日志（保持不变）
+    # 6. Backend generation logs
     try:
         backend_cmd = [compiler, src, opt, "-c", "-o", f"{output_prefix}.o", "-v"]
         backend_result = subprocess.run(backend_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -291,7 +291,7 @@ def compile_deep_analysis(log_file):
         {"name": "O3", "opt": wrongOption, "prefix": "o3_deep"}
     ]
 
-    # 日志头部
+    # Log header
     with open(log_file, 'w', encoding='utf-8') as f:
         f.write(f"深度编译分析日志 | BugID: {bugid}\n")
         f.write(f"测试文件: {fail}\n")
@@ -308,7 +308,7 @@ def compile_deep_analysis(log_file):
 
         start_time = time.time()
         try:
-            # 执行编译
+            # Compile.
             compile_result = subprocess.run(
                 full_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding='utf-8'
@@ -326,7 +326,7 @@ def compile_deep_analysis(log_file):
                            "Time Report" in line or "Pass" in line or "Total" in line]
             time_report_str = "\n".join(time_report) if time_report else "无详细优化耗时日志"
 
-            # 写入当前配置日志
+            # Write logs for this configuration.
             with open(log_file, 'a', encoding='utf-8') as f:
                 f.write(f"【{cfg['name']} 深度分析】\n")
                 f.write("=" * 100 + "\n")
@@ -349,7 +349,7 @@ def compile_deep_analysis(log_file):
                 f.write(f"   {stage_logs['ir_raw']}\n")
                 f.write(f"   {stage_logs['ir_opt']}\n")
                 f.write(
-                    f"   优化pass详情：\n   {stage_logs['opt_passes'].replace('Running pass', '  - Running pass')}\n\n")  # 缩进优化
+                    f"   优化pass详情：\n   {stage_logs['opt_passes'].replace('Running pass', '  - Running pass')}\n\n")  # Indent pass details for readability.
                 f.write(f"5. 汇编生成阶段\n")
                 f.write(f"   {stage_logs['asm']}\n")
                 f.write(f"6. 后端编译阶段\n")
@@ -364,19 +364,19 @@ def compile_deep_analysis(log_file):
                 f.write(f"   异常信息：{str(e)}\n")
                 f.write("=" * 100 + "\n\n")
 
-    # 跨配置差异对比（增强可读性）
+    # Compare differences across configurations.
     with open(log_file, 'a', encoding='utf-8') as f:
         f.write("【跨配置核心差异对比】\n")
         f.write("=" * 100 + "\n")
 
-        # 1. 优化pass差异（提取O2/O3独有的pass）
+        # 1. Optimization pass differences: identify passes unique to each level.
         try:
             o2_pass_lines = []
             o3_pass_lines = []
             o2_ll_path = f"{compile_configs[0]['prefix']}_opt.ll"
             o3_ll_path = f"{compile_configs[1]['prefix']}_opt.ll"
 
-            # 重新获取O2/O3的pass列表（避免依赖之前的stage_logs）
+            # Reload O2/O3 pass lists without relying on earlier stage_logs.
             o2_opt_cmd = [compiler, fail, rightOption, "-S", "-emit-llvm", "-o", o2_ll_path, "-debug-pass=Structure"]
             o2_opt_result = subprocess.run(o2_opt_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                            encoding='utf-8')
@@ -387,7 +387,7 @@ def compile_deep_analysis(log_file):
                                            encoding='utf-8')
             o3_pass_lines = [line.strip() for line in o3_opt_result.stdout.splitlines() if "Running pass" in line]
 
-            # 提取独有pass
+            # Extract passes unique to each configuration.
             o2_only_passes = [p for p in o2_pass_lines if p not in o3_pass_lines]
             o3_only_passes = [p for p in o3_pass_lines if p not in o2_pass_lines]
 
@@ -400,7 +400,7 @@ def compile_deep_analysis(log_file):
         except Exception as e:
             f.write(f"1. 优化pass差异对比失败：{str(e)}\n")
 
-        # 2. 汇编指令差异（明确标注不同点）
+        # 2. Assembly instruction differences
         try:
             o2_asm = []
             o3_asm = []
@@ -418,7 +418,7 @@ def compile_deep_analysis(log_file):
 
             o2_inst_cnt = Counter(o2_asm)
             o3_inst_cnt = Counter(o3_asm)
-            # 找出指令计数差异
+            # Identify instruction-count differences.
             diff_inst = []
             all_inst = set(o2_inst_cnt.keys()).union(set(o3_inst_cnt.keys()))
             for inst in all_inst:
@@ -436,6 +436,6 @@ def compile_deep_analysis(log_file):
             f.write(f"\n2. 汇编差异对比失败：{str(e)}\n")
 
 
-# ---------------------- 执行日志生成 ----------------------
+# ---------------------- Generate logs ----------------------
 compile_deep_analysis("deep_compile_analysis.log")
 print("深度编译分析日志已生成：deep_compile_analysis.log")

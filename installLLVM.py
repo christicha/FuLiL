@@ -21,11 +21,11 @@ def exccmd(cmd):
 
 revisions = [('r256098', 'd206d6c')]
 srcdir = '/home/chris/RecBi-workplace/llvmbugs/compilers'
-llvm_dir = '/home/chris/llvm-project'  # git上克隆下来llvm，以后使用复制，比较快
+llvm_dir = '/home/chris/llvm-project'  # Reuse a local LLVM clone for faster copies.
 
 for item in revisions:
-    rev = item[0]  # 取旧版本号做文件名
-    ver = item[1]  # 取新版本号用于checkout
+    rev = item[0]  # Use the old revision for the directory name.
+    ver = item[1]  # Use the new revision for checkout.
     revpath = srcdir + '/' + rev
 
     cmake_cmd = (
@@ -54,12 +54,12 @@ for item in revisions:
     os.system('git reset --hard HEAD')
     os.system('git checkout ' + ver)
     # before r298721
-    # 将clang放入llvm的tools下面
+    # Place Clang under LLVM's tools directory.
     source_clang = revpath + '/' + rev + '/clang'
     target_tools = revpath + '/' + rev + '/llvm/tools'
     os.system('mkdir -p ' + target_tools)
     os.system('mv ' + source_clang + ' ' + target_tools + '/')
-    # 将clang-tools-extra放入指定文件夹
+    # Place clang-tools-extra in its target directory.
     source_clang_extra = revpath + '/' + rev + '/clang-tools-extra'
     target_clang_tools = revpath + '/' + rev + '/llvm/tools/clang/tools'
     os.system('mkdir -p ' + target_clang_tools)
