@@ -1,0 +1,31 @@
+
+int printf (const char *, ...);
+
+int a;
+int c = 1;
+static short b;
+
+void fn1 ()
+{
+  c = 2;
+}
+
+int fn2 (int p1)
+{
+  for (; a < 1; a++)
+  {
+    printf ("%d\n", c);
+  }
+  return p1;
+}
+
+int main ()
+{
+  /* changed: simplified `c && b` to `c` (removes the implicit boolean/unary
+     conversion context on b); no undefined behavior */
+  int d = c;
+  c = d;
+  fn2 (0);
+  fn1 ();
+  return 0;
+}

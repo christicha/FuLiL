@@ -1,0 +1,30 @@
+
+int *a;
+int b;
+int *c;
+int d;
+
+
+
+
+
+
+int foo (short p, int q)
+{
+  return q == 0 || (p != 0 && q == 1) ? p : 1 % q;
+}
+
+
+int main ()
+{
+  c = &d;
+  *c = ((int)&a) == 0;
+  /* inserted: branch reusing existing variables; no behavior change for the original path */
+  if (*c != 0) {
+    b = foo (0, d);
+  } else {
+    b = foo (0, d);
+  }
+
+  return 0;
+}

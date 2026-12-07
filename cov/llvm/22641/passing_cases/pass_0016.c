@@ -1,0 +1,24 @@
+
+unsigned a = 1; /* changed: removed the 'short' modifier from 'a' */
+int b = 65536;
+int c;
+
+int
+main ()
+{
+  for (c = 0; c < 1; c = 1)
+  {
+    for (;;)
+      {
+	b &= --a;
+	break;
+      }
+  }
+
+  if (b)
+  {
+    __builtin_abort ();
+  }
+
+  return 0;
+}
