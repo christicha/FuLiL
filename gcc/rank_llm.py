@@ -26,7 +26,7 @@ def read_file_content(file_path):
 def is_valid_number(s: str) -> bool:
     """Check whether a string can be converted to a float."""
     try:
-        # Reject empty or whitespace-only strings.
+        # Reject blank cells before validating numeric rank and score values.
         if not s.strip():
             return False
         # A successful float conversion indicates a valid number.

@@ -105,7 +105,7 @@ class RBFNNFaultLocalization:
 class RBFNNWithAttention(RBFNNFaultLocalization):
     def __init__(self, beta, func_attention_scale, hidden_attention_scale, noise_suppress_scale, fault_corr_scale):
         super().__init__(beta)
-        self.func_attention_weights = None  # Function weights emphasizing sparse coverage.
+        self.func_attention_weights = None  # Attention weights that emphasize sparsely covered functions.
         self.hidden_attention_weights = None  # Suppress centers matching only passing tests.
         self.testcase_attention_weights = None  # Test weights suppressing noisy cases.
         self.fault_corr_weights = None  # Fault-correlation weights for failing-test coverage.

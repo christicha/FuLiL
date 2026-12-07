@@ -26,7 +26,7 @@ class LLVMAutoSummary:
             base_url="https://api.deepseek.com/v1"
         )
 
-        # Serialize console output across threads.
+        # Guard console output so worker-thread messages do not interleave.
         self.print_lock = threading.Lock()
 
     def crawl_llvm_doxygen_links(self, base_url: str = "https://llvm.org/doxygen/") -> Dict[str, str]:

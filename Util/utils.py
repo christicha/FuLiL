@@ -104,7 +104,7 @@ def findFunByLine(cppFilePath, targetLine):
         print("No any function tags")
         return {}
 
-    # Automatically detect source-file encoding.
+    # Detect source encoding before reading function definitions.
     src_encoding = detect_encoding(cppFilePath)
     try:
         with open(cppFilePath, 'r', encoding=src_encoding) as f:

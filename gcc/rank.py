@@ -65,7 +65,7 @@ def functionRank(bugId, rev, configFile):
     else:
         print("Error!!")
         sys.exit(1)
-    # Read statement coverage for the failing test.
+    # Load the failing test's statement coverage as the ranking baseline.
     failfile = open(stmtpath)
     faillines = failfile.readlines()
     failfile.close()

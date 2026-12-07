@@ -7,7 +7,7 @@ import subprocess
 from collections import Counter
 from configparser import ConfigParser
 
-# Read the configuration file.
+# Load compiler paths and test settings from the configuration file.
 config = ConfigParser()
 config.read('../config/config.ini', encoding='utf-8')
 abstractDir = config.get('llvm-locations', 'abstractDir')

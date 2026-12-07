@@ -61,7 +61,7 @@ def process_bugid_wrapper(args):
 
 
 with ProcessPoolExecutor(max_workers=1) as executor:
-    # Submit all tasks.
+    # Submit one independent processing task per compiler bug.
     future_to_bugid = {
         executor.submit(process_bugid_wrapper, (
             i, bugIds, revisions, compileOptionRights, compileOptionWrongs, checks, configPath, passBasePath

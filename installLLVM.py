@@ -21,7 +21,7 @@ def exccmd(cmd):
 
 revisions = [('r256098', 'd206d6c')]
 srcdir = '/home/chris/RecBi-workplace/llvmbugs/compilers'
-llvm_dir = '/home/chris/llvm-project'  # Reuse a local LLVM clone for faster copies.
+llvm_dir = '/home/chris/llvm-project'  # Reuse this local LLVM clone as the base for revision checkouts.
 
 for item in revisions:
     rev = item[0]  # Use the old revision for the directory name.

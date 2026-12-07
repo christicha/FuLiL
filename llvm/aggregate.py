@@ -4,7 +4,7 @@ import random
 from collections import defaultdict
 from configparser import ConfigParser
 
-# Default score ranges: higher scores indicate greater suspiciousness.
+# Normalize each model's scores using these ranges; higher scores are more suspicious.
 GNN_SBFL_SCORE_RANGE = (-1, 1)  # Broad range for scores in [-1, 1] or [0, 1].
 LLM_SCORE_RANGE = (0, 10)  # LLM scores usually range from 0 to 10.
 

@@ -21,7 +21,7 @@ def exccmd(cmd):
 
 revisions = ['r199531']
 srcdir = '/home/chris/RecBi-workplace/gccbugs/compilers'
-gcc_dir = '/home/chris/RecBi-workplace/gccbugs/compilers/r198967/r198967'  # Copy this base checkout to avoid slow SVN downloads.
+gcc_dir = '/home/chris/RecBi-workplace/gccbugs/compilers/r198967/r198967'  # Reuse this local GCC checkout as the base for revision builds.
 
 for rev in revisions:
 

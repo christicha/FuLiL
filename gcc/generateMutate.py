@@ -137,7 +137,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
         for j in range(len(stmtlist)):
             failset.add(f"{filename}:{stmtlist[j]}")
 
-    passingcnt = 0  # passingcnt is the number of generated witness test program.
+    passingcnt = 0  # Number of generated passing witness programs.
     firstfailcnt = 0
     # existingcovset is used for record the pair(passing test program, the intersection of the statement coverage of
     # this program and that of failing test program)

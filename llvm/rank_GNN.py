@@ -10,7 +10,7 @@ import numpy as np
 
 
 # ==========================================
-# 1. GNN model definition with gating
+# 1. Bipartite GNN model with gated message passing
 # ==========================================
 
 class GatedBipartiteGNNLayer(nn.Module):

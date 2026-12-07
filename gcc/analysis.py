@@ -5,7 +5,7 @@ from typing import List, Dict, Union, Any
 
 
 # ---------------------------------------------
-# Helpers to read buggy file lists and retrieve ranks
+# Helpers to extract buggy file paths and look up their model rankings
 # ---------------------------------------------
 
 def get_buggy_names(location_file_path: str) -> List[str]:
