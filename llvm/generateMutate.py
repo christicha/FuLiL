@@ -119,7 +119,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
     os.chdir(workpath)
     failPath = baseInfoDir + bugid + '/fail.c'
     os.system('cp ' + failPath + ' ./main.c')
-    # 创建目录结构
+    # Create the directory structure.
     os.makedirs('passing_cases', exist_ok=True)
     os.makedirs('failing_cases', exist_ok=True)
     os.makedirs('error_cases', exist_ok=True)
@@ -151,13 +151,13 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
     # pair(filename, statement))
     passCov = dict()
 
-    failExistingCovSet = {}  # 存储当前失败用例与已有失败用例的覆盖率交集
-    failUnionCovSet = {}  # 存储当前失败用例与已有失败用例的覆盖率并集
-    failCov = {}  # 存储每个失败用例的完整覆盖率集合
+    failExistingCovSet = {}  # Coverage intersection with existing failing cases.
+    failUnionCovSet = {}  # Coverage union with existing failing cases.
+    failCov = {}  # Complete coverage set for each failing case.
 
     def diffFailCov(testname, bugid):
 
-        failcov_dir = passdir + bugid + '/failcov/'  # faildir需和原passdir保持同层级全局变量
+        failcov_dir = passdir + bugid + '/failcov/'  # Keep fail coverage under the same base directory as pass coverage.
         if len(os.listdir(failcov_dir)) == 1:
             thisfile = open(failcov_dir + testname + '/stmt_info.txt')
             thislines = thisfile.readlines()
@@ -169,10 +169,10 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
                 for j in range(len(lineitems)):
                     thisset.add(filenameitem + ':' + lineitems[j])
 
-            failExistingCovSet[testname] = set()  # 无已有用例，交集为空
-            failUnionCovSet[testname] = thisset  # 并集=当前用例覆盖率
-            failCov[testname] = thisset  # 保存当前用例完整覆盖率
-            return 0  # different - 保留
+            failExistingCovSet[testname] = set()  # No existing cases: empty intersection.
+            failUnionCovSet[testname] = thisset  # Union equals the current coverage set.
+            failCov[testname] = thisset  # Save complete coverage for this case.
+            return 0  # Different coverage: keep the case.
         total_existing_fail_set = set()
         for exist_testname in failCov:
             if exist_testname == testname:
@@ -190,14 +190,14 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
                 thisset.add(filenameitem + ':' + lineitems[j])
         new_coverage = thisset - total_existing_fail_set
         if len(new_coverage) > 0:
-            # 有新增覆盖率，保留
-            failExistingCovSet[testname] = thisset & total_existing_fail_set  # 交集
-            failUnionCovSet[testname] = thisset | total_existing_fail_set  # 并集
-            failCov[testname] = thisset  # 保存当前覆盖率
-            return 0  # 有新增，保留
+            # Keep cases that add coverage.
+            failExistingCovSet[testname] = thisset & total_existing_fail_set  # Intersection
+            failUnionCovSet[testname] = thisset | total_existing_fail_set  # Union
+            failCov[testname] = thisset  # Save current coverage.
+            return 0  # New coverage: keep the case.
         else:
-            # 无新增覆盖率，舍弃
-            return 1  # 无差异，舍弃
+            # Discard cases without new coverage.
+            return 1  # No difference: discard the case.
 
     def diffPassCov(testname, bugid):
         if len(os.listdir(passdir + bugid + '/passcov/')) == 1:
@@ -270,7 +270,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
     failcnt = 0
     errorcnt = 0
 
-    # 创建统计文件
+    # Create the statistics file.
     with open('generation_stats.txt', 'w') as stats_file:
         stats_file.write(f"Generation started at: {time.ctime(starttime)}\n")
         stats_file.write(f"Target: {passingcnt}/499 passing cases\n\n")
@@ -279,7 +279,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
         endtime = time.time()
         gaptime = endtime - starttime
 
-        # 打印进度
+        # Print progress.
         print(f"\n=== Progress: {passingcnt}/499 passing cases, {total_prog} total generated ===")
         print(f"Elapsed time: {gaptime:.2f}s")
 
@@ -305,7 +305,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
 
         messages.append({"role": "user", "content": mutation_instruction})
 
-        # 添加反馈信息
+        # Add feedback.
         if len(ub_set) != 0:
             ub_string = ''
             for ret in ub_set:
@@ -359,7 +359,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
 
         total_prog += 1
 
-        # 保存生成的代码
+        # Save generated code.
         with open("mainvar.c", "w") as f:
             for line in reply[-1]:
                 f.write(line)
@@ -378,7 +378,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
             same_prog += 1
             continue
 
-        # Oracle检查
+        # Check the oracle.
         if check_oracles("./main.c", "mainvar.c") == False:
             print("Checking oracle failed, now try to fix this, ....")
             insert_printf_for_wrong_code_multi('./main.c', './mainvar.c')
@@ -393,7 +393,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
         add_comment_before_string('./mainvar.c')
         print("### End generating program using GPT !")
 
-        # 检查是否与原始程序相同
+        # Check whether the program matches the original.
         if os.path.exists('difftmp'):
             os.system('rm difftmp')
         os.system('diff main.c mainvar.c > difftmp')
@@ -406,7 +406,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
             print("same_prog : ", same_prog)
             continue
 
-        # 编译和测试验证
+        # Compile and validate the test.
         flagIsPass = -1
         err_set = set()
         compilerPath = compilerBasePath + revision + '/' + revision + '-build'
@@ -432,20 +432,20 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
             flagIsPass = 0
             err_set = {str(e)}
 
-        # 处理测试结果
+        # Process test results.
         if len(err_set) != 0:
             syn_err_set.update(err_set)
             syn_error_prog += 1
 
         if flagIsPass == 0:
-            # 编译错误或其他错误
+            # Compilation or other errors
             errorcnt += 1
             error_filename = f"error_cases/error_{errorcnt:04d}.c"
             shutil.copy('mainvar.c', error_filename)
             print(f"Error case saved as: {error_filename}")
 
         elif flagIsPass == 1:
-            # 测试通过 - 不再触发bug
+            # Passing test: no longer triggers the bug.
             passingcnt += 1
             passing_interesting += 1
             compiled_prog += 1
@@ -459,17 +459,17 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
                 passingcnt -= 1
                 continue
             else:
-                # 保存通过用例
+                # Save the passing case.
                 pass_filename = f"passing_cases/pass_{passingcnt:04d}.c"
                 shutil.copy('mainvar.c', pass_filename)
                 print(f"PASSING CASE FOUND! Saved as: {pass_filename}")
                 print(f"Total passing cases: {passingcnt}/499")
-                # 更新统计文件
+                # Update the statistics file.
                 with open('generation_stats.txt', 'a') as stats_file:
                     stats_file.write(f"Pass {passingcnt:04d}: {pass_filename} - Mutation: {selected}\n")
 
         elif flagIsPass == 2:
-            # 仍然失败 - 仍然触发bug
+            # Failing test: still triggers the bug.
             failcnt += 1
             failing_prog += 1
             compiled_prog += 1
@@ -496,7 +496,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
                 print(f"Useful failing case saved as: {fail_filename}")
                 print(f"Total useful failing cases: {failcnt}")
 
-        # 定期更新统计信息
+        # Periodically update statistics.
         if total_prog % 10 == 0:
             print("\n=== Current Statistics ===")
             print(f"Total generated: {total_prog}")
@@ -506,7 +506,7 @@ def generateMutate(bugid, revision, checkpass, compileOptionRight, compileOption
             print(f"Same programs: {same_prog}")
             print("========================\n")
 
-    # 生成最终统计报告
+    # Generate the final statistics report.
     endtime = time.time()
     total_time = endtime - starttime
 

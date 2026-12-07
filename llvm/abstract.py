@@ -12,25 +12,25 @@ class LLVMAutoSummary:
     def __init__(self, llm_model: str = "deepseek-chat", cache_dir: str = "/home/chris/FLL-workplace/llvmbugs/llvm_doxygen_summaries",
                  max_workers: int = 8):
         """
-        初始化LLVM源码Doxygen文档摘要生成器
-        :param max_workers: 最大线程数
+        Initialize the LLVM source Doxygen summary generator.
+        :param max_workers: Maximum number of worker threads.
         """
         self.llm_model = llm_model
         self.cache_dir = cache_dir
         self.max_workers = max_workers
         os.makedirs(cache_dir, exist_ok=True)
 
-        # 初始化DeepSeek客户端
+        # Initialize the DeepSeek client.
         self.client = OpenAI(
             api_key="sk-ad1a7b32b3f2419db17ed342a23b6b06",
             base_url="https://api.deepseek.com/v1"
         )
 
-        # 线程锁：避免多线程同时打印导致输出混乱
+        # Serialize console output across threads.
         self.print_lock = threading.Lock()
 
     def crawl_llvm_doxygen_links(self, base_url: str = "https://llvm.org/doxygen/") -> Dict[str, str]:
-        """爬取LLVM源码的Doxygen文档链接（串行，仅执行一次）"""
+        """Crawl LLVM source Doxygen links serially, once per run."""
         file_url_map = {}
         try:
             index_url = f"{base_url}files.html"
@@ -48,16 +48,16 @@ class LLVMAutoSummary:
                     file_url_map[raw_file_name] = full_url
 
             with self.print_lock:
-                print(f"成功爬取 {len(file_url_map)} 个LLVM源码的Doxygen文档链接")
+                print(f"Crawled {len(file_url_map)} LLVM source Doxygen links")
         except Exception as e:
             with self.print_lock:
-                print(f"Doxygen文档爬取失败：{str(e)}")
+                print(f"Doxygen crawl failed: {str(e)}")
         return file_url_map
 
     def fetch_doxygen_content(self, url: str) -> str:
-        """提取Doxygen文档核心注释内容"""
+        """Extract the main documentation comments from Doxygen."""
         try:
-            response = requests.get(url, timeout=15)  # 多线程下适当延长超时时间
+            response = requests.get(url, timeout=15)  # Allow extra time for concurrent requests.
             response.raise_for_status()
             soup = BeautifulSoup(response.text, "html.parser")
             content_blocks = soup.find_all(["div", "p"], class_=["contents", "textblock"])
@@ -69,22 +69,22 @@ class LLVMAutoSummary:
             return raw_content[:8000]
         except Exception as e:
             with self.print_lock:
-                print(f"[内容提取失败] URL: {url}，错误：{str(e)}")
+                print(f"[Content extraction failed] URL: {url}, error: {str(e)}")
             return ""
 
     def generate_summary(self, file_name: str, doxygen_content: str) -> str:
-        """基于Doxygen注释生成功能摘要"""
+        """Generate a functional summary from Doxygen comments."""
         if not doxygen_content:
-            return "Doxygen注释内容为空，无法生成摘要"
+            return "Doxygen comments are empty; cannot generate a summary"
 
         prompt = f"""
-        基于LLVM源码文件 {file_name} 的Doxygen注释，生成功能摘要需满足：
-        1. 聚焦源码注释中明确的功能：该文件/模块的核心作用、关键类/函数功能、涉及的编译阶段。
-        2. 去除参数说明、返回值描述、代码实现细节等非功能信息。
-        3. 长度控制在100字以内，自然语言清晰表达。
-        4. 简要提及设计目标或模块交互（若有）。
+        Generate an English functional summary from the Doxygen comments for LLVM source file {file_name}:
+        1. Focus on explicitly documented functionality: the file/module's main purpose, key classes/functions, and compilation stages.
+        2. Omit parameter descriptions, return-value descriptions, implementation details, and other nonfunctional information.
+        3. Use clear natural language and keep the summary within 100 characters.
+        4. Briefly mention design goals or module interactions, if documented.
 
-        Doxygen注释内容：{doxygen_content}
+        Doxygen comments: {doxygen_content}
         """
 
         try:
@@ -97,29 +97,29 @@ class LLVMAutoSummary:
             return response.choices[0].message.content.strip()
         except Exception as e:
             with self.print_lock:
-                print(f"[摘要生成失败] 文件：{file_name}，错误：{str(e)}")
+                print(f"[Summary generation failed] File: {file_name}, error: {str(e)}")
             return ""
 
     def process_single_file(self, file_name: str, url: str) -> Tuple[str, str]:
-        """单文件处理逻辑：缓存检查→内容提取→摘要生成"""
+        """Process one file: check cache, extract content, then generate a summary."""
         cache_path = os.path.join(self.cache_dir, f"{file_name}.json")
 
-        # 优先加载缓存（避免重复处理）
+        # Load cached results first to avoid repeated processing.
         if os.path.exists(cache_path):
             with open(cache_path, "r") as f:
                 summary = json.load(f)["summary"]
             with self.print_lock:
-                print(f"[加载缓存] {file_name}")
+                print(f"[Loading cache] {file_name}")
             return file_name, summary
 
-        # 无缓存时处理
+        # Process files without cached results.
         with self.print_lock:
-            print(f"[处理中] {file_name}（线程：{threading.current_thread().name}）")
+            print(f"[Processing] {file_name} (thread: {threading.current_thread().name})")
 
         doxygen_content = self.fetch_doxygen_content(url)
         summary = self.generate_summary(file_name, doxygen_content)
 
-        # 缓存结果
+        # Cache the result.
         with open(cache_path, "w") as f:
             json.dump({
                 "file_name": file_name,
@@ -131,30 +131,30 @@ class LLVMAutoSummary:
         return file_name, summary
 
     def run(self, target_files: List[str] = None):
-        """多线程完整流程：爬取链接→并行处理→汇总结果"""
-        # 步骤1：串行爬取所有Doxygen链接（仅一次IO操作，无需并行）
+        """Crawl links, process files concurrently, and collect results."""
+        # Step 1: Crawl all Doxygen links serially; no parallelism is needed.
         file_url_map = self.crawl_llvm_doxygen_links()
         if not file_url_map:
             return
 
-        # 步骤2：筛选目标文件（可选）
+        # Step 2: Optionally filter target files.
         if target_files:
             file_url_map = {f: u for f, u in file_url_map.items() if f in target_files}
         if not file_url_map:
             with self.print_lock:
-                print("无匹配的目标文件，终止流程")
+                print("No matching target files; stopping")
             return
 
-        # 步骤3：多线程并行处理文件
+        # Step 3: Process files concurrently.
         summaries = {}
         with ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="LLVM-Summary") as executor:
-            # 提交所有任务（文件名为任务标识）
+            # Submit all tasks, identifying each by its filename.
             future_to_file = {
                 executor.submit(self.process_single_file, file_name, url): (file_name, url)
                 for file_name, url in file_url_map.items()
             }
 
-            # 收集完成的任务结果
+            # Collect completed task results.
             for future in as_completed(future_to_file):
                 file_name, _ = future_to_file[future]
                 try:
@@ -162,18 +162,18 @@ class LLVMAutoSummary:
                     summaries[file_name] = summary
                 except Exception as e:
                     with self.print_lock:
-                        print(f"[任务失败] 文件：{file_name}，错误：{str(e)}")
+                        print(f"[Task failed] File: {file_name}, error: {str(e)}")
 
-        # 步骤4：统一输出结果（避免多线程打印混乱）
+        # Step 4: Print results together to avoid interleaved output.
         with self.print_lock:
-            print("\n===== LLVM源码Doxygen文档功能摘要（多线程处理完成） =====")
-            for file_name, summary in sorted(summaries.items()):  # 按文件名排序输出
-                print(f"\n【{file_name}】\n功能摘要：{summary}")
-            print(f"\n总计处理 {len(summaries)}/{len(file_url_map)} 个文件")
+            print("\n===== LLVM source Doxygen functional summaries (concurrent processing completed) =====")
+            for file_name, summary in sorted(summaries.items()):  # Sort output by filename.
+                print(f"\n[{file_name}]\nFunctional summary: {summary}")
+            print(f"\nProcessed {len(summaries)}/{len(file_url_map)} files")
 
 
 if __name__ == "__main__":
-    # 初始化：设置最大线程数为8（可根据网络带宽和API并发限制调整）
+    # Initialize with 8 workers; adjust for network bandwidth and API concurrency limits.
     summarizer = LLVMAutoSummary(llm_model="deepseek-chat", max_workers=8)
-    # 运行（如需指定目标文件，添加 target_files 参数，例：target_files=["DAGCombiner.cpp"]）
+    # Run; optionally pass target_files, e.g. target_files=["DAGCombiner.cpp"].
     summarizer.run()

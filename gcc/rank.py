@@ -65,25 +65,25 @@ def functionRank(bugId, rev, configFile):
     else:
         print("Error!!")
         sys.exit(1)
-    # 读取失败用例的语句覆盖率信息
+    # Read statement coverage for the failing test.
     failfile = open(stmtpath)
     faillines = failfile.readlines()
     failfile.close()
-    # 初始化数据结构
-    failstmt = dict()  # 记录每个语句被失败用例覆盖的次数
-    passstmt = dict()  # 记录每个语句被通过用例覆盖的次数
-    failfuncset = set()  # 失败用例覆盖的func集合
-    failfuncmapstmt = defaultdict(set)  # 每个func对应的语句集合映射
-    failfileset = set()  # 失败用例覆盖的文件集合
+    # Initialize data structures.
+    failstmt = dict()  # Failing-test coverage count per statement.
+    passstmt = dict()  # Passing-test coverage count per statement.
+    failfuncset = set()  # Functions covered by failing tests.
+    failfuncmapstmt = defaultdict(set)  # Statements associated with each function.
+    failfileset = set()  # Files covered by failing tests.
     for i in range(len(faillines)):
         faillinesplit = faillines[i].strip().split(',')
-        filename = faillinesplit[0].strip().split('.gcda')[0].strip()  # 提取文件名
+        filename = faillinesplit[0].strip().split('.gcda')[0].strip()  # Extract filename.
         tempname = deleteGcdaPath(filename)
         filename = compilerPath + '/' + tempname
         if tempname not in fileset:
             continue
         failfileset.add(tempname)
-        if not filename.endswith('.cpp'):  # 只处理.cpp文件
+        if not filename.endswith('.cpp'):  # Process only .cpp files.
             continue
         stmtlist = faillines[i].strip().split(':')[1].split(',')
         line_to_func = findFunByLine(filename, stmtlist)
@@ -92,21 +92,21 @@ def functionRank(bugId, rev, configFile):
             failfuncmapstmt[func].add(line)
             failstmt[func + ',' + str(line)] = 1
             passstmt[func + ',' + str(line)] = 0
-    # 处理所有通过测试用例的覆盖率
-    for test_dir in os.listdir(passdir + '/' + bugId + '/passcov'):  # 修复：使用不同的变量名
-        # 读取单个通过用例的覆盖率文件
+    # Process coverage for all passing tests.
+    for test_dir in os.listdir(passdir + '/' + bugId + '/passcov'):  # Use a distinct loop variable.
+        # Read one passing test's coverage file.
         passfile = open(passdir + '/' + bugId + '/passcov/' + test_dir + '/stmt_info.txt')
         passlines = passfile.readlines()
         passfile.close()
 
-        # 处理通过用例的覆盖率数据
+        # Process passing-test coverage data.
         for j in range(len(passlines)):
             passlinesplit = passlines[j].strip().split(',')
             filename = passlinesplit[0].strip().split('.gcda')[0].strip()
             filename = deleteGcdaPath(filename)
-            if not filename.endswith('.cpp'):  # 只考虑.cpp文件
+            if not filename.endswith('.cpp'):  # Consider only .cpp files.
                 continue
-            if filename not in failfileset:  # 只处理失败用例也覆盖的文件
+            if filename not in failfileset:  # Keep files also covered by failing tests.
                 continue
             filename = compilerPath + '/' + filename
             stmtlist = passlines[j].strip().split(':')[1].split(',')
@@ -119,19 +119,19 @@ def functionRank(bugId, rev, configFile):
     funcscore = dict()
 
     for key in failstmt.keys():
-        # 核心评分公式：基于失败和通过覆盖率的比值
+        # Score using failing and passing coverage counts.
         score[key] = float(failstmt[key]) / math.sqrt(float(failstmt[key]) * (failstmt[key] + passstmt[key]))
-        # 找到最后一个逗号的位置，分割函数名和行号
+        # Split the function name and line number at the last comma.
         last_comma_index = key.rfind(',')
-        keyfile = key[:last_comma_index]  # 函数名部分
-        # 按文件聚合语句得分
+        keyfile = key[:last_comma_index]  # Function-name part
+        # Aggregate statement scores by file.
         if keyfile not in funcscore.keys():
             funcscore[keyfile] = []
             funcscore[keyfile].append(score[key])
         else:
             funcscore[keyfile].append(score[key])
 
-    # 计算每个函数的平均可疑度得分
+    # Calculate average suspiciousness per function.
     funcaggstmtscore = dict()
     for key in funcscore.keys():
         funcaggstmtscore[key] = float(sum(funcscore[key])) / len(funcscore[key])
@@ -144,7 +144,7 @@ def functionRank(bugId, rev, configFile):
 
     result.write("\n=== Known Buggy Functions ===\n")
     for bf in buggyfiles:
-        # 分离文件部分和方法部分
+        # Separate file and method parts.
         if ';' in bf:
             bf_file_part, bf_method_part = bf.split(';', 1)
         else:
@@ -177,13 +177,13 @@ def fileRank(bugId, rev, configFile):
     if not os.path.exists(baseResultFile + bugId):
         os.mkdir(baseResultFile + bugId)
     result = open(resultFile, 'w')
-    # 读取bug位置信息文件
+    # Read the bug location file.
     locationfile = open(infodir + bugId + '/locations')
     locationlines = locationfile.readlines()
     locationfile.close()
-    buggyfiles = set()  # 存储包含bug的文件集合
+    buggyfiles = set()  # Files containing the bug.
 
-    # 确定失败用例的覆盖率文件路径
+    # Determine the failing test's coverage file path.
     if os.path.exists(infodir + bugId + '/failcov/stmt_info.txt'):
         tarpath = infodir + bugId + '/failcov/stmt_info.txt'
     elif os.path.exists(infodir + bugId + '/fail/stmt_info.txt'):
@@ -192,88 +192,87 @@ def fileRank(bugId, rev, configFile):
         print("Error!!")
         sys.exit(1)
 
-    # 读取失败用例的语句覆盖率信息
+    # Read statement coverage for the failing test.
     failfile = open(tarpath)
     faillines = failfile.readlines()
     failfile.close()
 
-    # 初始化数据结构
-    failstmt = dict()  # 记录每个语句被失败用例覆盖的次数
-    passstmt = dict()  # 记录每个语句被通过用例覆盖的次数
-    failfileset = set()  # 失败用例覆盖的文件集合
-    failfilemapstmt = dict()  # 每个文件对应的语句集合映射
+    # Initialize data structures.
+    failstmt = dict()  # Failing-test coverage count per statement.
+    passstmt = dict()  # Passing-test coverage count per statement.
+    failfileset = set()  # Files covered by failing tests.
+    failfilemapstmt = dict()  # Statement sets associated with each file.
 
-    # 处理fail.c的覆盖率数据
+    # Process coverage data for fail.c.
     for i in range(len(faillines)):
         faillinesplit = faillines[i].strip().split(',')
-        filename = faillinesplit[0].strip().split('.gcda')[0].strip()  # 提取文件名
+        filename = faillinesplit[0].strip().split('.gcda')[0].strip()  # Extract filename.
         filename = deleteGcdaPath(filename)
-        # if not filename.endswith('.cpp'):  # 只处理.cpp文件
+        # if not filename.endswith('.cpp'):  # Process only .cpp files.
         #     continue
-        failfileset.add(filename)  # 添加到失败文件集合
-        stmtlist = faillines[i].strip().split(':')[1].split(',')  # 提取语句列表
-        failfilemapstmt[filename] = set(stmtlist)  # 建立文件到语句的映射
+        failfileset.add(filename)  # Add to the failing-test file set.
+        stmtlist = faillines[i].strip().split(':')[1].split(',')  # Extract statements.
+        failfilemapstmt[filename] = set(stmtlist)  # Map the file to its statements.
 
-        # 初始化每个语句的计数
+        # Initialize counts per statement.
         for stmt in stmtlist:
-            failstmt[filename + ',' + stmt] = 1  # 失败用例覆盖1次
-            passstmt[filename + ',' + stmt] = 0  # 通过用例覆盖0次（初始）
+            failstmt[filename + ',' + stmt] = 1  # One failing-test coverage.
+            passstmt[filename + ',' + stmt] = 0  # Initially no passing-test coverage.
 
-    # 处理所有通过测试用例的覆盖率
+    # Process coverage for all passing tests.
     for i in os.listdir(passdir + bugId + '/passcov'):
-        # 读取单个通过用例的覆盖率文件
+        # Read one passing test's coverage file.
         passfile = open(passdir + bugId + '/passcov/' + i + '/stmt_info.txt')
         passlines = passfile.readlines()
         passfile.close()
 
-        # 处理通过用例的覆盖率数据
+        # Process passing-test coverage data.
         for j in range(len(passlines)):
             passlinesplit = passlines[j].strip().split(',')
             filename = passlinesplit[0].strip().split('.gcda')[0].strip()
             filename = deleteGcdaPath(filename)
-            # if not filename.endswith('.cpp'):  # 只考虑.cpp文件
+            # if not filename.endswith('.cpp'):  # Consider only .cpp files.
             #     continue
-            if filename not in failfileset:  # 只处理失败用例也覆盖的文件
+            if filename not in failfileset:  # Keep files also covered by failing tests.
                 continue
             stmtlist = passlines[j].strip().split(':')[1].split(',')
-            # 统计通过用例覆盖的语句（只统计失败用例也覆盖的语句）
+            # Count passing-test coverage for statements also covered by failing tests.
             for stmt in set(stmtlist) & failfilemapstmt[filename]:
-                passstmt[filename + ',' + stmt] += 1  # 增加通过用例计数
+                passstmt[filename + ',' + stmt] += 1  # Increment passing-test count.
 
-    # 计算每个语句的可疑度得分
+    # Calculate suspiciousness per statement.
     score = dict()
     filescore = dict()
 
     for key in failstmt.keys():
-        # 核心评分公式：基于失败和通过覆盖率的比值
+        # Score using failing and passing coverage counts.
         score[key] = float(failstmt[key]) / math.sqrt(float(failstmt[key]) * (failstmt[key] + passstmt[key]))
-        keyfile = key.split(',')[0]  # 提取文件名
-        # 按文件聚合语句得分
+        keyfile = key.split(',')[0]  # Extract filename.
+        # Aggregate statement scores by file.
         if keyfile not in filescore.keys():
             filescore[keyfile] = []
             filescore[keyfile].append(score[key])
         else:
             filescore[keyfile].append(score[key])
 
-    # 计算每个文件的平均可疑度得分
+    # Calculate average suspiciousness per file.
     fileaggstmtscore = dict()
     for key in filescore.keys():
         fileaggstmtscore[key] = float(sum(filescore[key])) / len(filescore[key])
 
-    # 按得分降序排序文件
+    # Sort files by descending score.
     scorelist = sorted(fileaggstmtscore.items(), key=lambda d: d[1], reverse=True)
 
-    # 统计得分为1.0的文件数量（最可疑的文件）
+    # Count files scoring 1.0 (most suspicious).
     number_1po0 = 0
     for j in range(len(scorelist)):
         if scorelist[j][0] == 1.0:
             number_1po0 += 1
-    # 写入完整的可疑度排名（所有文件）
-    result.write("Rank,File,Score\n")  # CSV 表头
+    # Write the complete suspiciousness ranking.
+    result.write("Rank,File,Score\n")  # CSV header
     for rank, (filename, score_val) in enumerate(scorelist, 1):
         result.write(f"{rank},{filename}.c,{score_val:.6f}\n")
 
 
     result.flush()
     result.close()
-

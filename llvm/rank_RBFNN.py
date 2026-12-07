@@ -105,112 +105,112 @@ class RBFNNFaultLocalization:
 class RBFNNWithAttention(RBFNNFaultLocalization):
     def __init__(self, beta, func_attention_scale, hidden_attention_scale, noise_suppress_scale, fault_corr_scale):
         super().__init__(beta)
-        self.func_attention_weights = None  # 函数级权重（聚焦稀疏函数）
-        self.hidden_attention_weights = None  # 隐藏层权重（抑制仅匹配成功用例）
-        self.testcase_attention_weights = None  # 测试用例权重（抑制噪声用例）
-        self.fault_corr_weights = None  # 故障关联权重（仅失败覆盖函数加权）
+        self.func_attention_weights = None  # Function weights emphasizing sparse coverage.
+        self.hidden_attention_weights = None  # Suppress centers matching only passing tests.
+        self.testcase_attention_weights = None  # Test weights suppressing noisy cases.
+        self.fault_corr_weights = None  # Fault-correlation weights for failing-test coverage.
         self.func_attention_scale = func_attention_scale
         self.hidden_attention_scale = hidden_attention_scale
         self.noise_suppress_scale = noise_suppress_scale
-        self.fault_corr_scale = fault_corr_scale  # 故障关联权重缩放强度
+        self.fault_corr_scale = fault_corr_scale  # Fault-correlation weight scaling strength.
 
     def _compute_function_attention(self, C):
-        """函数级注意力：稀疏覆盖函数权重更高"""
-        func_coverage_count = np.sum(C, axis=0)  # 每个函数被多少测试用例覆盖
-        func_sparsity = 1.0 / (func_coverage_count + 1e-6)  # 覆盖越少，稀疏度越高
-        func_weights = func_sparsity / np.max(func_sparsity)  # 归一化
+        """Function attention gives higher weights to sparsely covered functions."""
+        func_coverage_count = np.sum(C, axis=0)  # Number of tests covering each function.
+        func_sparsity = 1.0 / (func_coverage_count + 1e-6)  # Less coverage means greater sparsity.
+        func_weights = func_sparsity / np.max(func_sparsity)  # Normalize.
         return func_weights ** self.func_attention_scale
 
     def _compute_fault_correlation_attention(self, C, r):
-        """故障关联注意力：仅失败用例覆盖的函数权重增加"""
+        """Fault-correlation attention emphasizes functions covered only by failing tests."""
         n, m = C.shape
-        fail_mask = (r.flatten() == 1)  # 失败用例掩码
-        success_mask = ~fail_mask  # 成功用例掩码
+        fail_mask = (r.flatten() == 1)  # Failing-test mask
+        success_mask = ~fail_mask  # Passing-test mask
 
-        # 1. 计算每个函数被失败/成功用例覆盖的次数
-        func_fail_count = np.sum(C[fail_mask], axis=0)  # 被失败用例覆盖的次数
-        func_success_count = np.sum(C[success_mask], axis=0)  # 被成功用例覆盖的次数
+        # 1. Count failing/passing tests covering each function.
+        func_fail_count = np.sum(C[fail_mask], axis=0)  # Failing-test coverage count
+        func_success_count = np.sum(C[success_mask], axis=0)  # Passing-test coverage count
 
-        # 2. 故障关联度 = 失败覆盖次数 / (总覆盖次数 + 1e-6)
-        # 仅失败覆盖：关联度=1；仅成功覆盖：关联度=0；混合覆盖：关联度=失败占比
+        # 2. Fault correlation = failing coverage / (total coverage + 1e-6).
+        # Failing only: 1; passing only: 0; mixed coverage: failing-test fraction.
         total_count = func_fail_count + func_success_count + 1e-6
         fault_correlation = func_fail_count / total_count
 
-        # 3. 缩放权重（增强区分度），仅失败覆盖函数权重被放大
+        # 3. Scale weights to emphasize functions covered only by failing tests.
         fault_corr_weights = fault_correlation ** self.fault_corr_scale
         return fault_corr_weights
 
     def _compute_testcase_difference(self, c1, c2, count_l):
-        """加权位比较差异度：对稀疏函数的差异赋予更高权重"""
-        diff = np.abs(c1 - c2)  # 位比较：0表示相同，1表示不同
-        weighted_diff = diff / count_l  # 稀疏函数（count_l小）的差异被放大
-        return np.sqrt(np.mean(weighted_diff))  # 加权差异度
+        """Weighted bitwise distance emphasizes differences in sparse functions."""
+        diff = np.abs(c1 - c2)  # Bitwise comparison: 0 means equal, 1 means different.
+        weighted_diff = diff / count_l  # Emphasize differences for small count_l.
+        return np.sqrt(np.mean(weighted_diff))  # Weighted distance
 
     def _compute_testcase_attention(self, C):
-        """测试用例级注意力：基于加权位比较抑制噪声用例"""
+        """Test attention suppresses noisy cases using weighted bitwise distance."""
         n, m = C.shape
         if n <= 1:
-            return np.ones(n)  # 测试用例太少时，不抑制任何用例
+            return np.ones(n)  # Do not suppress cases when too few tests exist.
 
-        # 计算每个函数的覆盖次数（与隐藏层聚类逻辑一致）
+        # Count function coverage, consistently with hidden-layer clustering.
         count_l = np.sum(C, axis=0)
-        count_l = np.where(count_l == 0, 1, count_l)  # 避免除零
+        count_l = np.where(count_l == 0, 1, count_l)  # Avoid division by zero.
 
-        # 1. 计算每个测试用例与其他所有用例的平均加权差异度
+        # 1. Compute each test's mean weighted distance from all other tests.
         pairwise_diffs = []
         for i in range(n):
-            # 用例i与其他所有用例的加权差异度
+            # Weighted distances between test i and all other tests.
             diffs = [self._compute_testcase_difference(C[i], C[j], count_l)
                      for j in range(n) if j != i]
-            avg_diff = np.mean(diffs)  # 平均差异度越大，用例越"特殊"（噪声可能性高）
+            avg_diff = np.mean(diffs)  # Larger mean distance suggests a potentially noisy test.
             pairwise_diffs.append(avg_diff)
 
-        # 2. 基于差异度分布识别噪声：差异度 > 均值 + 0.5*标准差 的用例视为噪声
+        # 2. Treat distances above mean + 0.5 * standard deviation as noise.
         diff_mean = np.mean(pairwise_diffs)
         diff_std = np.std(pairwise_diffs)
         noise_threshold = diff_mean + 0.5 * diff_std
 
-        # 3. 噪声用例权重降低，正常用例权重升高
+        # 3. Reduce noisy-test weights relative to normal-test weights.
         testcase_weights = []
         for diff in pairwise_diffs:
             if diff > noise_threshold:
-                # 噪声用例：权重随差异度增加而指数衰减
+                # Noisy tests: weights decay exponentially with distance.
                 weight = np.exp(-(diff - noise_threshold) * self.noise_suppress_scale)
             else:
-                # 正常用例：权重为1（不衰减）
+                # Normal tests: weight 1 without decay.
                 weight = 1.0
             testcase_weights.append(weight)
 
-        # 4. 归一化权重（确保权重和为n，避免整体缩放）
+        # 4. Normalize weights to sum to n, avoiding global rescaling.
         testcase_weights = np.array(testcase_weights)
         testcase_weights = testcase_weights * (n / np.sum(testcase_weights))
         return testcase_weights
 
     def _compute_hidden_attention(self, hidden_centers, C, r):
-        """隐藏层注意力：抑制仅匹配成功用例的中心"""
+        """Hidden-layer attention suppresses centers matching only passing tests."""
         h = len(hidden_centers)
         n = len(r)
         count_l = np.sum(C, axis=0)
         count_l = np.where(count_l == 0, 1, count_l)
 
-        # 计算每个中心与测试用例的激活值
+        # Compute activations between each center and test case.
         center_activations = []
         for mu in hidden_centers:
             activations = [np.exp(-(self._compute_wbc_distance(c, mu, count_l) ** 2) / (2 * self.sigma ** 2))
                            for c in C]
             center_activations.append(activations)  # (h, n)
 
-        # 区分失败/成功用例的激活值
+        # Separate failing/passing test activations.
         fail_mask = (r.flatten() == 1)
         success_mask = ~fail_mask
 
-        # 计算失败/成功匹配度
+        # Compute failing/passing matching strengths.
         fail_matching = [np.mean(np.array(acts)[fail_mask]) if np.any(fail_mask) else 0.0
                          for acts in center_activations]
         success_matching = [np.mean(np.array(acts)[success_mask]) if np.any(success_mask) else 0.0
                             for acts in center_activations]
 
-        # 权重 = 失败匹配度 / (失败+成功匹配度)，抑制仅匹配成功的中心
+        # Weight = failing match / (failing + passing matches), suppressing passing-only centers.
         hidden_weights = np.array([
             f / (f + s + 1e-6) for f, s in zip(fail_matching, success_matching)
         ])
@@ -225,39 +225,39 @@ class RBFNNWithAttention(RBFNNFaultLocalization):
         self.C = X[:, :-1]
         self.r = X[:, -1].reshape(-1, 1)
 
-        # 1. 测试用例级注意力：基于加权位比较抑制噪声用例（对覆盖矩阵行加权）
+        # 1. Test attention: suppress noise by weighting coverage-matrix rows.
         self.testcase_attention_weights = self._compute_testcase_attention(self.C)
         weighted_C = self.C * self.testcase_attention_weights.reshape(-1, 1)  # (n, m)
 
-        # 2. 函数级注意力：聚焦稀疏函数（对覆盖矩阵列加权）
+        # 2. Function attention: emphasize sparse functions by weighting columns.
         self.func_attention_weights = self._compute_function_attention(weighted_C)
 
-        # 新增：3. 故障关联注意力：仅失败用例覆盖的函数加权
+        # 3. Fault-correlation attention: weight failing-only function coverage.
         self.fault_corr_weights = self._compute_fault_correlation_attention(weighted_C, self.r)
 
-        # 融合函数级 + 故障关联权重（两者协同放大关键函数）
+        # Combine function and fault-correlation weights to emphasize key functions.
         combined_func_weights = self.func_attention_weights * self.fault_corr_weights
-        combined_func_weights = combined_func_weights / np.max(combined_func_weights)  # 归一化避免权重溢出
+        combined_func_weights = combined_func_weights / np.max(combined_func_weights)  # Normalize to avoid weight overflow.
         weighted_C = weighted_C * combined_func_weights  # (n, m)
         self.C = weighted_C
 
-        # 4. 筛选隐藏层中心（基于加权后的覆盖矩阵）
+        # 4. Select hidden-layer centers from the weighted coverage matrix.
         self.hidden_centers = self._select_hidden_centers()
         h = len(self.hidden_centers)
         if h == 0:
             raise ValueError("未筛选出隐藏层中心，需调整β阈值")
 
-        # 5. 计算全局sigma
+        # 5. Calculate global sigma.
         self.sigma = self._compute_global_sigma(self.hidden_centers)
         count_l = np.sum(self.C, axis=0)
         count_l = np.where(count_l == 0, 1, count_l)
 
-        # 6. 隐藏层注意力：抑制仅匹配成功用例的中心
+        # 6. Hidden attention: suppress centers matching only passing tests.
         self.hidden_attention_weights = self._compute_hidden_attention(
             self.hidden_centers, self.C, self.r
         )
 
-        # 7. 计算激活矩阵A（融入隐藏层注意力）
+        # 7. Compute activation matrix A with hidden-layer attention.
         A = []
         for c in self.C:
             activations = [np.exp(-(self._compute_wbc_distance(c, mu, count_l) ** 2) / (2 * self.sigma ** 2))
@@ -266,7 +266,7 @@ class RBFNNWithAttention(RBFNNFaultLocalization):
             A.append(weighted_activations)
         self.A = np.array(A)
 
-        # 8. 求解输出层权重
+        # 8. Solve output-layer weights.
         self.weights = pinv(self.A) @ self.r
 
     def compute_suspiciousness(self):
@@ -277,20 +277,20 @@ class RBFNNWithAttention(RBFNNFaultLocalization):
         count_l = np.where(count_l == 0, 1, count_l)
         suspiciousness = []
         for j in range(self.m):
-            # 虚拟覆盖向量（仅激活第j个函数）+ 融合权重加权
+            # Virtual coverage activates only function j and incorporates combined weights.
             virtual_c = np.zeros(self.m)
             virtual_c[j] = 1
-            # 应用函数级 + 故障关联融合权重
+            # Apply combined function and fault-correlation weights.
             virtual_c_weighted = virtual_c * self.func_attention_weights[j] * self.fault_corr_weights[j]
 
-            # 计算虚拟激活值（融入隐藏层注意力）
+            # Compute virtual activations with hidden-layer attention.
             virtual_activations = [
                 np.exp(-(self._compute_wbc_distance(virtual_c_weighted, mu, count_l) ** 2) / (2 * self.sigma ** 2))
                 for mu in self.hidden_centers]
             virtual_activations = np.array(virtual_activations) * self.hidden_attention_weights
             virtual_activations = virtual_activations.reshape(1, -1)
-            # print("虚拟激活值：", virtual_activations)
-            # 计算可疑度
+            # print("Virtual activations:", virtual_activations)
+            # Calculate suspiciousness.
             susp = (virtual_activations @ self.weights)[0][0]
             suspiciousness.append(susp)
         return np.array(suspiciousness)
@@ -308,7 +308,7 @@ def fileRank_RBFNN(bugId, rev, configFile):
 
     matrix = []
     methodmap = dict()
-    # 读取失败测试用例信息
+    # Read the original failing test case.
     with open(baseInfoDir + bugId + '/failcov/method_info.txt', 'r') as f:
         lines = f.readlines()
         for line in lines:
@@ -326,7 +326,7 @@ def fileRank_RBFNN(bugId, rev, configFile):
             vector[v] = 1
         matrix.append(vector)
 
-    # 读取成功测试用例
+    # Read passing test cases.
     cnt = 0
     passcovDir = basePassDir + bugId + '/passcov/'
     for dir in os.listdir(passcovDir):
@@ -345,7 +345,7 @@ def fileRank_RBFNN(bugId, rev, configFile):
         matrix.append(vector)
         cnt += 1
 
-    # 读取剩余失败测试用例
+    # Read additional failing test cases.
     failcovDir = basePassDir + bugId + '/failcov'
     i = 0
     if os.path.exists(failcovDir):
@@ -368,7 +368,7 @@ def fileRank_RBFNN(bugId, rev, configFile):
             matrix.append(vector)
             i += 1
 
-    # 构建覆盖矩阵并训练
+    # Build the coverage matrix and train.
     cov_matrix = torch.stack(matrix)
     shuffle_indices = torch.randperm(cov_matrix.size(0))
     shuffled_matrix = cov_matrix[shuffle_indices]
@@ -379,13 +379,13 @@ def fileRank_RBFNN(bugId, rev, configFile):
     print(cov_matrix)
 
     if cov_matrix is not None and cov_matrix.shape[0] > 1:
-        # 初始化带注意力的RBFNN
+        # Initialize the attention-based RBFNN.
         rbfnn = RBFNNWithAttention(
             beta=0.035,
-            func_attention_scale=2.0,  # 增强稀疏函数权重
-            hidden_attention_scale=1.0,  # 增强隐藏层筛选
-            noise_suppress_scale=2.0,  # 增强噪声用例抑制
-            fault_corr_scale=1.0  # 放大仅失败覆盖函数的权重
+            func_attention_scale=2.0,  # Emphasize sparse function weights.
+            hidden_attention_scale=1.0,  # Strengthen hidden-layer selection.
+            noise_suppress_scale=2.0,  # Strengthen noisy-test suppression.
+            fault_corr_scale=1.0  # Emphasize functions covered only by failing tests.
         )
         rbfnn.train(cov_matrix)
         print("开始计算可疑度...")
@@ -393,7 +393,7 @@ def fileRank_RBFNN(bugId, rev, configFile):
         print("可疑度计算完成")
         ranked_functions = rbfnn.rank_functions()
 
-        # 计算文件平均可疑度
+        # Calculate average file suspiciousness.
         index_to_method = {v: k for k, v in methodmap.items()}
         file_susp_dict = dict()
         for func_idx in range(len(function_suspiciousness)):
@@ -412,7 +412,7 @@ def fileRank_RBFNN(bugId, rev, configFile):
             file_avg_susp.append((filename, avg_susp))
         file_avg_susp.sort(key=lambda x: x[1], reverse=True)
 
-        # 输出到CSV
+        # Write to CSV.
         with open(resultFile, 'w', newline='', encoding='utf-8') as f:
             writer = csv.writer(f)
             writer.writerow(['Rank', 'File', 'Score'])
