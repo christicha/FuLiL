@@ -1,0 +1,14 @@
+Test Programs and Coverage Data
+===============================
+
+The test programs and the coverage (cov) data are hosted on Baidu Netdisk:
+
+  Link:     https://pan.baidu.com/s/1rXiM28t-AhJzjj8ivY4lEA?pwd=19je
+  Password: 19je
+
+Contents:
+  - test programs: per-bug passing_cases and failing_cases source files
+  - cov: full coverage output (.gcov files, method_info.txt, logs, etc.)
+
+Download the archive from the link above, extract it, and place the
+"test programs" and "cov" folders in the repository root.
