@@ -553,10 +553,10 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
         fail_c_content = read_file_content(fail_c_file)
     if os.path.exists(structureFile):
         structure_content = read_file_content(structureFile)
-    for i in range(6):
+    for i in range(5):
         if os.path.exists(pass_code_dir + f"pass_{i:04d}.c"):
             pass_code_list.append(read_file_content(pass_code_dir + f"pass_{i:04d}.c"))
-    for i in range(6):
+    for i in range(5):
         if os.path.exists(fail_code_dir + f"fail_{i:04d}.c"):
             fail_code_list.append(read_file_content(fail_code_dir + f"fail_{i:04d}.c"))
 
