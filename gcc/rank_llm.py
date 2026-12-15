@@ -14,6 +14,18 @@ from typing import List
 from openai import OpenAI
 
 
+def sanitize_compile_log(text, bugid, paths=()):
+    """Remove bug identifiers and paths from log text only."""
+    for path in sorted(paths, key=len, reverse=True):
+        if path:
+            text = re.sub(re.escape(path) + r"(?:/[^\s'\"<>|,;()\[\]]+)?", '[path]', text)
+    text = re.sub(r"(['\"])(?!GIMPLE/RTL\b)(?:/|\.\.?/|[A-Za-z]:[\\/]|[\w.-]+/)[^'\"\n]+\1", '[path]', text)
+    text = re.sub(r"(?<![\w])(?!GIMPLE/RTL\b)(?:/|\.\.?/|[A-Za-z]:[\\/]|[A-Za-z_.][\w.-]*/)[^\s'\"<>|,;()\[\]]+", '[path]', text)
+    if bugid:
+        text = re.sub(r'(?<!\d)' + re.escape(str(bugid)) + r'(?!\d)', '', text)
+    return text
+
+
 def read_file_content(file_path):
     """Read file contents, returning an error message if reading fails."""
     try:
@@ -432,6 +444,9 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
     fail = os.path.join(infoBasePath, bugid, 'fail.c')
 
     def compile_deep_analysis(log_file):
+        def write_log(stream, text):
+            stream.write(sanitize_compile_log(text, bugid, (compiler, fail, logBaseDir + bugid)))
+
         compile_configs = [
             {"name": rightOption, "opt": rightOption, "prefix": f"{rightOption}_deep"},
             {"name": wrongOption, "opt": wrongOption, "prefix": f"{wrongOption}_deep"}
@@ -439,10 +454,10 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
 
         # Log header
         with open(log_file, 'w', encoding='utf-8') as f:
-            f.write(f"深度编译分析日志（GCC版本） | BugID: {bugid}\n")
-            f.write(f"测试文件: {fail}\n")
-            f.write(f"编译架构: x86-64 | GCC版本: {rev} | 调试选项: -g \n")
-            f.write("=" * 100 + "\n\n")
+            write_log(f, "深度编译分析日志（GCC版本）\n")
+            write_log(f, f"测试文件: {fail}\n")
+            write_log(f, f"编译架构: x86-64 | GCC版本: {rev} | 调试选项: -g \n")
+            write_log(f, "=" * 100 + "\n\n")
 
         for cfg in compile_configs:
             exe_path = logBaseDir + bugid + '/' + f"output_{cfg['name'].lower()}"
@@ -477,47 +492,47 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
 
                 # Write logs for this configuration.
                 with open(log_file, 'a', encoding='utf-8') as f:
-                    f.write(f"【{cfg['name']} 深度分析（GCC）】\n")
-                    f.write("=" * 100 + "\n")
-                    f.write(f"1. 基础信息\n")
-                    f.write(f"   编译命令：{' '.join(full_cmd)}\n")
-                    f.write(
+                    write_log(f, f"【{cfg['name']} 深度分析（GCC）】\n")
+                    write_log(f, "=" * 100 + "\n")
+                    write_log(f, f"1. 基础信息\n")
+                    write_log(f, f"   编译命令：{' '.join(full_cmd)}\n")
+                    write_log(f,
                         f"   编译结果：{'成功' if compile_success else '失败'} | 返回码：{compile_result.returncode} | 总耗时：{duration}s\n")
-                    f.write(
-                        f"   产物信息：存在: {'是' if exe_exists else '否'} | 绝对路径: {exe_abs_path} | 大小：{file_size}B\n")
-                    f.write(
+                    write_log(f,
+                        f"   产物信息：存在: {'是' if exe_exists else '否'} | 大小：{file_size}B\n")
+                    write_log(f,
                         f"   运行结果：{'正常' if run_result['success'] else '异常'} | 退出码：{run_result['exit_code']}\n")
-                    f.write(f"   运行输出：{run_result['output'] or '无'}\n")
-                    f.write(f"   运行错误：{run_result['error']}\n\n")
+                    write_log(f, f"   运行输出：{run_result['output'] or '无'}\n")
+                    write_log(f, f"   运行错误：{run_result['error']}\n\n")
 
                     # Write logs for each GCC compilation stage.
-                    f.write(f"2. 预处理阶段\n")
-                    f.write(f"   {stage_logs['preprocess']}\n")
-                    f.write(f"3. AST分析阶段\n")
-                    f.write(f"   {stage_logs['ast']}\n")
-                    f.write(f"4. GCC中间表示阶段（GIMPLE/RTL）\n")
-                    f.write(f"   {stage_logs['gimple']}\n")
-                    f.write(f"   {stage_logs['rtl']}\n")
-                    f.write(f"5. 优化Pass详情\n")
-                    f.write(f"   {stage_logs['opt_passes']}\n\n")
-                    f.write(f"6. 汇编生成阶段\n")
-                    f.write(f"   {stage_logs['asm']}\n")
-                    f.write(f"7. 后端编译阶段\n")
-                    f.write(f"   {stage_logs['backend']}\n")
-                    f.write(f"8. 编译耗时详情\n")
-                    f.write(f"   {time_report_str}\n")
-                    f.write("=" * 100 + "\n\n")
+                    write_log(f, f"2. 预处理阶段\n")
+                    write_log(f, f"   {stage_logs['preprocess']}\n")
+                    write_log(f, f"3. AST分析阶段\n")
+                    write_log(f, f"   {stage_logs['ast']}\n")
+                    write_log(f, f"4. GCC中间表示阶段（GIMPLE/RTL）\n")
+                    write_log(f, f"   {stage_logs['gimple']}\n")
+                    write_log(f, f"   {stage_logs['rtl']}\n")
+                    write_log(f, f"5. 优化Pass详情\n")
+                    write_log(f, f"   {stage_logs['opt_passes']}\n\n")
+                    write_log(f, f"6. 汇编生成阶段\n")
+                    write_log(f, f"   {stage_logs['asm']}\n")
+                    write_log(f, f"7. 后端编译阶段\n")
+                    write_log(f, f"   {stage_logs['backend']}\n")
+                    write_log(f, f"8. 编译耗时详情\n")
+                    write_log(f, f"   {time_report_str}\n")
+                    write_log(f, "=" * 100 + "\n\n")
 
             except Exception as e:
                 with open(log_file, 'a', encoding='utf-8') as f:
-                    f.write(f"【{cfg['name']} 分析异常（GCC）】\n")
-                    f.write(f"   异常信息：{str(e)}\n")
-                    f.write("=" * 100 + "\n\n")
+                    write_log(f, f"【{cfg['name']} 分析异常（GCC）】\n")
+                    write_log(f, f"   异常信息：{str(e)}\n")
+                    write_log(f, "=" * 100 + "\n\n")
 
         # Compare differences across GCC configurations.
         with open(log_file, 'a', encoding='utf-8') as f:
-            f.write("【跨配置核心差异对比（GCC）】\n")
-            f.write("=" * 100 + "\n")
+            write_log(f, "【跨配置核心差异对比（GCC）】\n")
+            write_log(f, "=" * 100 + "\n")
 
             # 1. GCC optimization pass differences
             try:
@@ -541,14 +556,14 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
                 o2_only_passes = [p for p in o2_pass_lines if p not in o3_pass_lines]
                 o3_only_passes = [p for p in o3_pass_lines if p not in o2_pass_lines]
 
-                f.write(f"1. 优化Pass差异\n")
-                f.write(f"   {rightOption}总Pass数：{len(o2_pass_lines)} | {wrongOption}总Pass数：{len(o3_pass_lines)}\n")
-                f.write(
+                write_log(f, f"1. 优化Pass差异\n")
+                write_log(f, f"   {rightOption}总Pass数：{len(o2_pass_lines)} | {wrongOption}总Pass数：{len(o3_pass_lines)}\n")
+                write_log(f,
                     f"   {rightOption}独有Pass（{len(o2_only_passes)}个）：\n     {chr(10).join(o2_only_passes[:20])}...\n" if o2_only_passes else "   无\n")
-                f.write(
+                write_log(f,
                     f"   {wrongOption}独有Pass（{len(o3_only_passes)}个）：\n     {chr(10).join(o3_only_passes[:20])}...\n" if o3_only_passes else "   无\n")
             except Exception as e:
-                f.write(f"1. 优化Pass差异对比失败：{str(e)}\n")
+                write_log(f, f"1. 优化Pass差异对比失败：{str(e)}\n")
 
             # 2. Assembly differences; parsing supports GCC and Clang output formats.
             try:
@@ -577,16 +592,16 @@ def fileRank_llm(bugid, rev, configFile, rightOption, wrongOption, k):
                     if o2_cnt != o3_cnt:
                         diff_inst.append(f"{inst}: {rightOption}={o2_cnt} | {wrongOption}={o3_cnt}")
 
-                f.write(f"\n2. 汇编指令差异\n")
-                f.write(f"   {rightOption}有效指令数：{len(o2_asm)} | {wrongOption}有效指令数：{len(o3_asm)}\n")
-                f.write(f"   指令计数差异：\n     {chr(10).join(diff_inst) if diff_inst else '无'}\n")
-                f.write(f"   {rightOption}指令分布：{dict(o2_inst_cnt) if o2_inst_cnt else '无'}\n")
-                f.write(f"   {wrongOption}指令分布：{dict(o3_inst_cnt) if o3_inst_cnt else '无'}\n")
+                write_log(f, f"\n2. 汇编指令差异\n")
+                write_log(f, f"   {rightOption}有效指令数：{len(o2_asm)} | {wrongOption}有效指令数：{len(o3_asm)}\n")
+                write_log(f, f"   指令计数差异：\n     {chr(10).join(diff_inst) if diff_inst else '无'}\n")
+                write_log(f, f"   {rightOption}指令分布：{dict(o2_inst_cnt) if o2_inst_cnt else '无'}\n")
+                write_log(f, f"   {wrongOption}指令分布：{dict(o3_inst_cnt) if o3_inst_cnt else '无'}\n")
             except Exception as e:
-                f.write(f"\n2. 汇编差异对比失败：{str(e)}\n")
+                write_log(f, f"\n2. 汇编差异对比失败：{str(e)}\n")
 
     compile_deep_analysis(logBaseDir + bugid + "/deep_compile_analysis_gcc.log")
-    print(f"GCC版本编译分析日志已生成：{logBaseDir}{bugid}/deep_compile_analysis_gcc.log")
+    print("GCC版本编译分析日志已生成")
     client = OpenAI(
         api_key=key,
         base_url=url,
